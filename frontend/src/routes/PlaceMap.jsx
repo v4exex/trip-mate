@@ -217,7 +217,6 @@ export default function PlaceMap({ title, type }) {
                       background: "#f1f3f5",
                       border: "1px solid #dee2e6",
                       color: "#868e96",
-                      textDecoration: "line-through",
                     }
               }
               aria-pressed={on}
