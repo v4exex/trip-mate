@@ -24,6 +24,7 @@
 
 ## 확인하는 법
 
+- 주소, 응답형태, 프론트 경로는 '/spec'의 파일을 따른다. 기능개발을 시작할때마다 파일이 하나씩 추가됨.
 - 서버를 고치면 `backend/`에서 `uv run pytest -q` — 모두 통과해야 끝이다
 - 테스트 하나만: `uv run pytest -q tests/test_seed.py`
 - 테스트는 실제 DB(시드한 638곳)에 기댄다 — insta와 같다. 테스트가 새로 만든 데이터는 그 테스트가 끝날 때 지운다. `uv run python seed.py`는 내가 돌린다

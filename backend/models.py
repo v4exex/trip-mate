@@ -1,3 +1,6 @@
+import datetime
+
+from sqlalchemy import Date, DateTime, ForeignKey, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
@@ -18,3 +21,35 @@ class Place(Base):
     mapy: Mapped[str]
     modifiedtime: Mapped[str]
     overview: Mapped[str]
+
+
+# 아래 표들의 contentid는 places와 외래키로 묶지 않는다.
+# seed.py가 places를 지우고 다시 넣기 때문이다. 있는 장소인지는 API가 확인한다.
+
+
+class Favorite(Base):
+    __tablename__ = "favorites"
+
+    contentid: Mapped[str] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Trip(Base):
+    __tablename__ = "trips"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    start_date: Mapped[datetime.date] = mapped_column(Date)
+    end_date: Mapped[datetime.date] = mapped_column(Date)
+
+
+class TripPlace(Base):
+    __tablename__ = "trip_places"
+    __table_args__ = (UniqueConstraint("trip_id", "contentid", "day"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    trip_id: Mapped[int] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"))
+    contentid: Mapped[str]
+    day: Mapped[int]  # 1부터. 시작일이 1일차

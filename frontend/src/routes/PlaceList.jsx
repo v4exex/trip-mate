@@ -1,42 +1,118 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
+import { TYPES } from "../placeTypes.js";
+import PlaceCard from "./PlaceCard.jsx";
 
 export default function PlaceList() {
   const [places, setPlaces] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [query, setQuery] = useState({ title: "", type: "" }); // 마지막으로 검색한 조건
   const [error, setError] = useState("");
+  const [title, setTitle] = useState("");
+  const [type, setType] = useState("");
+  const [searched, setSearched] = useState(false);
+  const lastRequest = useRef(0);
+
+  function load(word, code, pageNo) {
+    // 마지막에 보낸 요청의 응답만 화면에 반영한다
+    const id = ++lastRequest.current;
+    const params =
+      `title=${encodeURIComponent(word)}` +
+      `&contenttypeid=${encodeURIComponent(code)}` +
+      `&page=${pageNo}`;
+    return api(`/api/places?${params}`)
+      .then((data) => {
+        if (id !== lastRequest.current) return;
+        setError("");
+        setPlaces(data.items);
+        setTotal(data.total);
+        setPage(data.page);
+        setPageSize(data.page_size);
+        setQuery({ title: word, type: code });
+        setSearched(true);
+      })
+      .catch((e) => {
+        if (id !== lastRequest.current) return;
+        setError(e.message);
+      });
+  }
 
   useEffect(() => {
-    api("/api/places")
-      .then(setPlaces)
-      .catch((e) => setError(e.message));
+    load("", "", 1);
   }, []);
+
+  function onSubmit(e) {
+    e.preventDefault();
+    load(title, type, 1);
+  }
+
+  function goPage(pageNo) {
+    load(query.title, query.type, pageNo).then(() => window.scrollTo({ top: 0 }));
+  }
+
+  const totalPages = Math.ceil(total / pageSize);
 
   return (
     <div className="container py-4">
-      <h1 className="h3 mb-4">
-        <i className="bi bi-geo-alt-fill me-2"></i>경주 여행 도우미
-      </h1>
+      <form className="input-group mb-4" onSubmit={onSubmit}>
+        <select
+          className="form-select flex-grow-0 w-auto"
+          aria-label="종류"
+          value={type}
+          onChange={(e) => setType(e.target.value)}
+        >
+          <option value="">전체</option>
+          {Object.entries(TYPES).map(([code, name]) => (
+            <option key={code} value={code}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <input
+          type="search"
+          className="form-control"
+          placeholder="장소 이름으로 검색"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <button type="submit" className="btn btn-primary">
+          <i className="bi bi-search me-1"></i>검색
+        </button>
+      </form>
       {error && <div className="alert alert-danger">{error}</div>}
+      {searched && !error && places.length === 0 && (
+        <p className="text-muted">검색 결과가 없습니다.</p>
+      )}
       <div className="row g-3">
         {places.map((p) => (
-          <div className="col-12 col-sm-6 col-lg-4" key={p.contentid}>
-            <div className="card h-100">
-              {p.firstimage && (
-                <>
-                  <img src={p.firstimage} alt={p.title} className="card-img-top" />
-                  <div className="small text-muted px-3 pt-1">
-                    사진 출처: 한국관광공사
-                  </div>
-                </>
-              )}
-              <div className="card-body">
-                <h2 className="h6 card-title">{p.title}</h2>
-                <p className="card-text small text-muted">{p.addr1}</p>
-              </div>
-            </div>
-          </div>
+          <PlaceCard key={p.contentid} place={p} />
         ))}
       </div>
+      {totalPages > 1 && (
+        <nav className="d-flex justify-content-center align-items-center gap-3 mt-4">
+          <button
+            type="button"
+            className="btn btn-outline-secondary"
+            disabled={page <= 1}
+            onClick={() => goPage(page - 1)}
+          >
+            이전
+          </button>
+          <span>
+            {page} / {totalPages}
+          </span>
+          <button
+            type="button"
+            className="btn btn-outline-secondary"
+            disabled={page >= totalPages}
+            onClick={() => goPage(page + 1)}
+          >
+            다음
+          </button>
+        </nav>
+      )}
     </div>
   );
 }
