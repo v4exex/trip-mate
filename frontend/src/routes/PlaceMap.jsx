@@ -21,6 +21,44 @@ function pinImage(kakao, color) {
   );
 }
 
+// 클러스터 동그라미를 도넛으로 칠한다: 고리는 묶인 장소의 종류 비율(범례와 같은 색), 가운데는 개수.
+// 카카오 기본 동그라미는 개수 자릿수로만 색이 정해져 종류와 상관이 없다
+function paintCluster(cluster, types) {
+  const el = cluster.getClusterMarker().getContent();
+  const markers = cluster.getMarkers();
+  const n = markers.length;
+  const counts = {};
+  for (const m of markers) {
+    const t = types.get(m);
+    counts[t] = (counts[t] || 0) + 1;
+  }
+  let at = 0;
+  const stops = Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .map(([t, c]) => {
+      const from = at;
+      at += (c / n) * 100;
+      return `${TYPE_COLORS[t] ?? "#6c757d"} ${from}% ${at}%`;
+    });
+  const size = n < 10 ? 42 : n < 100 ? 50 : 60;
+  Object.assign(el.style, {
+    width: `${size}px`,
+    height: `${size}px`,
+    lineHeight: "normal",
+    background: `conic-gradient(${stops.join(",")})`,
+    backgroundPosition: "0 0",
+    borderRadius: "50%",
+    boxShadow: "0 2px 8px rgba(0,0,0,.35)",
+    boxSizing: "border-box",
+    padding: "6px",
+  });
+  // n은 숫자라 그대로 넣어도 안전하다
+  el.innerHTML =
+    `<div style="width:100%;height:100%;border-radius:50%;background:#fff;color:#212529;` +
+    `display:flex;align-items:center;justify-content:center;font-size:${n < 100 ? 14 : 16}px;` +
+    `font-weight:700">${n}</div>`;
+}
+
 // 검색 조건에 맞는 장소를 모두 불러와(쪽 20개씩 전부) 지도에 마커로 보인다
 export default function PlaceMap({ title, type }) {
   const { isFavorite, toggle, loaded } = useFavorites();
@@ -32,6 +70,9 @@ export default function PlaceMap({ title, type }) {
   const [heartError, setHeartError] = useState("");
   const mapRef = useRef(null);
   const clustererRef = useRef(null);
+  const fitted = useRef(null); // 지도 위치를 맞춘 장소 목록
+  const markerTypes = useRef(new Map()); // 마커 → 종류 (클러스터 색 비율용)
+  const [off, setOff] = useState(() => new Set()); // 지도에서 끈 종류 (contenttypeid)
 
   // 지도 라이브러리 + 지도 만들기 (한 번)
   useEffect(() => {
@@ -48,6 +89,9 @@ export default function PlaceMap({ title, type }) {
           map,
           averageCenter: true,
           minLevel: 6,
+        });
+        k.maps.event.addListener(clustererRef.current, "clustered", (clusters) => {
+          for (const c of clusters) paintCluster(c, markerTypes.current);
         });
         k.maps.event.addListener(map, "click", () => setSelected(null));
         setKakao(k);
@@ -83,13 +127,15 @@ export default function PlaceMap({ title, type }) {
     };
   }, [title, type]);
 
-  // 장소가 바뀌면 마커를 다시 그린다
+  // 장소 · 꺼 둔 종류가 바뀌면 마커를 다시 그린다. 지도 위치는 장소가 새로 왔을 때만 맞춘다
   useEffect(() => {
     if (!kakao || !mapRef.current || !places) return;
     const images = {};
     const bounds = new kakao.maps.LatLngBounds();
     const markers = [];
+    const types = new Map();
     for (const p of places) {
+      if (off.has(p.contenttypeid)) continue;
       const lat = parseFloat(p.mapy);
       const lng = parseFloat(p.mapx);
       // 좌표가 없거나 한국 밖(예: 0, 0)인 장소는 건너뛴다. 하나라도 끼면 지도가 세계로 줄어든다
@@ -103,12 +149,28 @@ export default function PlaceMap({ title, type }) {
         setSelected(p);
       });
       markers.push(marker);
+      types.set(marker, p.contenttypeid);
       bounds.extend(position);
     }
+    markerTypes.current = types;
     clustererRef.current.clear();
     clustererRef.current.addMarkers(markers);
-    if (markers.length > 0) mapRef.current.setBounds(bounds);
-  }, [kakao, places]);
+    if (fitted.current !== places && markers.length > 0) {
+      mapRef.current.setBounds(bounds);
+      fitted.current = places;
+    }
+  }, [kakao, places, off]);
+
+  // 종류를 켜고 끈다. 꺼진 종류의 장소 카드가 열려 있으면 닫는다
+  function toggleType(code) {
+    setOff((prev) => {
+      const next = new Set(prev);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
+      return next;
+    });
+    if (selected && String(selected.contenttypeid) === String(code)) setSelected(null);
+  }
 
   function onHeart() {
     setHeartError("");
@@ -120,13 +182,53 @@ export default function PlaceMap({ title, type }) {
   return (
     <div>
       {error && <div className="alert alert-danger">{error}</div>}
-      <div className="d-flex flex-wrap gap-3 small mb-2">
-        {Object.entries(TYPES).map(([code, name]) => (
-          <span key={code}>
-            <i className="bi bi-circle-fill me-1" style={{ color: TYPE_COLORS[code] }}></i>
-            {name}
-          </span>
-        ))}
+      <div className="d-flex flex-wrap align-items-center gap-2 small mb-2">
+        {Object.entries(TYPES).map(([code, name]) => {
+          const on = !off.has(code);
+          const color = TYPE_COLORS[code];
+          const count = (places || []).filter((p) => p.contenttypeid === code).length;
+          return (
+            <button
+              key={code}
+              type="button"
+              className="btn btn-sm rounded-pill d-inline-flex align-items-center gap-1 px-2 py-1"
+              style={
+                on
+                  ? { background: `${color}1f`, border: `1px solid ${color}`, color: "#212529" }
+                  : {
+                      background: "#f1f3f5",
+                      border: "1px solid #dee2e6",
+                      color: "#868e96",
+                      textDecoration: "line-through",
+                    }
+              }
+              aria-pressed={on}
+              aria-label={`${name} 지도에 보이기`}
+              onClick={() => toggleType(code)}
+            >
+              <span
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: "50%",
+                  background: on ? color : "#ced4da",
+                  display: "inline-block",
+                }}
+              ></span>
+              {name}
+              {places && <span style={{ opacity: 0.6, fontSize: "0.85em" }}>{count}</span>}
+            </button>
+          );
+        })}
+        {off.size > 0 && (
+          <button
+            type="button"
+            className="btn btn-sm btn-dark rounded-pill d-inline-flex align-items-center gap-1 px-3 py-1"
+            onClick={() => setOff(new Set())}
+          >
+            <i className="bi bi-arrow-counterclockwise"></i>전체 보기
+          </button>
+        )}
       </div>
       <div className="position-relative">
         <div ref={box} className="rounded border" style={{ height: "70vh" }}></div>
@@ -195,7 +297,9 @@ export default function PlaceMap({ title, type }) {
             : "장소를 불러오는 중…"
           : places.length === 0
             ? "검색 결과가 없습니다."
-            : `${places.length}곳 · 마커를 누르면 장소 정보가 보입니다.`}
+            : off.size === 0
+              ? `${places.length}곳 · 마커를 누르면 장소 정보가 보입니다.`
+              : `${places.filter((p) => !off.has(p.contenttypeid)).length}곳 (전체 ${places.length}곳) · 마커를 누르면 장소 정보가 보입니다.`}
       </p>
     </div>
   );
