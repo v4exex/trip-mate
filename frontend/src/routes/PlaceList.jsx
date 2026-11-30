@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { TYPES } from "../placeTypes.js";
 import PlaceCard from "./PlaceCard.jsx";
+import PlaceMap from "./PlaceMap.jsx";
 
 export default function PlaceList() {
   const [places, setPlaces] = useState([]);
@@ -13,6 +14,7 @@ export default function PlaceList() {
   const [title, setTitle] = useState("");
   const [type, setType] = useState("");
   const [searched, setSearched] = useState(false);
+  const [view, setView] = useState("list"); // "list" | "map"
   const lastRequest = useRef(0);
 
   function load(word, code, pageNo) {
@@ -81,16 +83,37 @@ export default function PlaceList() {
           <i className="bi bi-search me-1"></i>검색
         </button>
       </form>
+      <div className="btn-group mb-3" role="group" aria-label="보기 방식">
+        <button
+          type="button"
+          className={"btn btn-outline-primary" + (view === "list" ? " active" : "")}
+          aria-pressed={view === "list"}
+          onClick={() => setView("list")}
+        >
+          <i className="bi bi-list-ul me-1"></i>목록
+        </button>
+        <button
+          type="button"
+          className={"btn btn-outline-primary" + (view === "map" ? " active" : "")}
+          aria-pressed={view === "map"}
+          onClick={() => setView("map")}
+        >
+          <i className="bi bi-map me-1"></i>지도
+        </button>
+      </div>
       {error && <div className="alert alert-danger">{error}</div>}
-      {searched && !error && places.length === 0 && (
+      {view === "map" && <PlaceMap title={query.title} type={query.type} />}
+      {view === "list" && searched && !error && places.length === 0 && (
         <p className="text-muted">검색 결과가 없습니다.</p>
       )}
-      <div className="row g-3">
-        {places.map((p) => (
-          <PlaceCard key={p.contentid} place={p} />
-        ))}
-      </div>
-      {totalPages > 1 && (
+      {view === "list" && (
+        <div className="row g-3">
+          {places.map((p) => (
+            <PlaceCard key={p.contentid} place={p} />
+          ))}
+        </div>
+      )}
+      {view === "list" && totalPages > 1 && (
         <nav className="d-flex justify-content-center align-items-center gap-3 mt-4">
           <button
             type="button"

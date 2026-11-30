@@ -10,6 +10,18 @@ export const TYPES = {
   39: "음식점",
 };
 
+// 지도 마커 색 (종류별)
+export const TYPE_COLORS = {
+  12: "#0d6efd",
+  14: "#6f42c1",
+  15: "#d63384",
+  25: "#198754",
+  28: "#fd7e14",
+  32: "#20c997",
+  38: "#ffc107",
+  39: "#dc3545",
+};
+
 // 표에 없는 코드는 코드 그대로 보인다
 export function typeName(code) {
   return TYPES[code] ?? code;

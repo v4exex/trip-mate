@@ -29,6 +29,12 @@ class PlaceDetail(PlaceOut):
     favorited: bool  # 찜 여부는 서버가 계산한다
 
 
+class RouteOut(BaseModel):
+    distance: int  # 미터
+    duration: int  # 초
+    path: list[list[float]]  # [위도, 경도] 점 목록
+
+
 class FavoriteOut(BaseModel):
     contentid: str
 

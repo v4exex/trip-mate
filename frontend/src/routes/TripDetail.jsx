@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, json } from "../api.js";
+import TripMap from "./TripMap.jsx";
 
 // 시작일에서 n일 뒤 날짜(YYYY-MM-DD). 시간대에 흔들리지 않게 UTC로 계산한다
 function addDays(date, n) {
@@ -20,6 +21,7 @@ export default function TripDetail() {
   const [formError, setFormError] = useState("");
   const [actionError, setActionError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [view, setView] = useState("list"); // "list" | "map"
   const busy = useRef(false);
 
   function show(data) {
@@ -102,7 +104,7 @@ export default function TripDetail() {
   if (!trip) return <div className="container py-4 text-muted">불러오는 중…</div>;
 
   return (
-    <div className="container py-4" style={{ maxWidth: 800 }}>
+    <div className="container py-4" style={{ maxWidth: view === "map" ? 1000 : 800 }}>
       <Link to="/trips" className="small text-decoration-none">
         <i className="bi bi-chevron-left"></i> 일정 목록
       </Link>
@@ -111,6 +113,29 @@ export default function TripDetail() {
         {trip.start_date} ~ {trip.end_date} · {trip.day_count}일
       </p>
 
+      <div className="btn-group mb-3" role="group" aria-label="보기 방식">
+        <button
+          type="button"
+          className={"btn btn-outline-primary" + (view === "list" ? " active" : "")}
+          aria-pressed={view === "list"}
+          onClick={() => setView("list")}
+        >
+          <i className="bi bi-list-ul me-1"></i>목록
+        </button>
+        <button
+          type="button"
+          className={"btn btn-outline-primary" + (view === "map" ? " active" : "")}
+          aria-pressed={view === "map"}
+          onClick={() => setView("map")}
+        >
+          <i className="bi bi-signpost-split me-1"></i>동선 지도
+        </button>
+      </div>
+
+      {view === "map" && <TripMap trip={trip} />}
+
+      {view === "list" && (
+      <>
       <form className="card card-body mb-4" onSubmit={onSave}>
         <h2 className="h6">일정 고치기</h2>
         <div className="row g-2">
@@ -189,6 +214,8 @@ export default function TripDetail() {
           </section>
         );
       })}
+      </>
+      )}
     </div>
   );
 }
