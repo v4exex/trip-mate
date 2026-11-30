@@ -1,11 +1,27 @@
 {
     "model": "sonnet",
     "permissions": {
+        "ask": [
+            "Edit(/backend/tests/*)"
+        ],
         "deny": [
             "Read(/backend/.env)",
             "Edit(/backend/.env)",
             "Bash(git commit *)",
             "Bash(git push *)"
+        ]
+    },
+    "hooks": {
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "cd backend && uv run python ../.claude/hooks/stop_pytest.py",
+                        "timeout": 330
+                    }
+                ]
+            }
         ]
     }
 }
