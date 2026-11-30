@@ -4,13 +4,14 @@ import { distanceM } from "./geo.js";
 export const EXACT_MAX = 8;
 
 // 첫 장소는 그대로 두고(출발지) 나머지를 가장 짧게 도는 순서를 구한다. 돌아오지는 않는다.
-// 거리는 직선거리다. points: [{lat, lng}] → { order: 원래 번호의 새 순서, exact: 정확한 최적인지 }
-export function bestOrder(points) {
+// 거리는 dist(i, j)로 구한다 (기본은 직선거리). points: [{lat, lng}]
+// → { order: 원래 번호의 새 순서, exact: 정확한 최적인지 }
+export function bestOrder(points, dist = (i, j) => distanceM(points[i], points[j])) {
   const n = points.length;
   const identity = [...Array(n).keys()];
   if (n < 3) return { order: identity, exact: true };
 
-  const d = points.map((a) => points.map((b) => distanceM(a, b)));
+  const d = points.map((_, i) => points.map((_, j) => dist(i, j)));
   const length = (order) => order.slice(1).reduce((s, i, k) => s + d[order[k]][i], 0);
 
   if (n <= EXACT_MAX) {
@@ -65,7 +66,7 @@ export function bestOrder(points) {
   return { order, exact: false };
 }
 
-// 순서(order)로 돌 때의 직선 거리 합 (미터)
-export function pathLength(points, order) {
-  return order.slice(1).reduce((s, i, k) => s + distanceM(points[order[k]], points[i]), 0);
+// 순서(order)로 돌 때의 거리 합 (미터). dist는 bestOrder와 같다
+export function pathLength(points, order, dist = (i, j) => distanceM(points[i], points[j])) {
+  return order.slice(1).reduce((s, i, k) => s + dist(order[k], i), 0);
 }

@@ -16,6 +16,26 @@ const legKey = (leg) => `${leg.from.place.contentid}>${leg.to.place.contentid}`;
 const makeLegs = (stops) =>
   stops.slice(1).map((s, i) => ({ from: stops[i], to: s, straight: distanceM(stops[i], s) }));
 
+// 이 곳 수까지는 모든 쌍의 자동차 길로 추천 순서를 고른다 (6곳이면 30번 요청)
+const ROAD_MAX = 6;
+const MAX_ACTIVE = 4; // 한 번에 보내는 길찾기 요청 수
+
+// 모든 쌍의 길을 받은 일차의 추천 순서 (받는 중이면 null). 길을 못 구한 쌍은 직선거리로 친다
+function roadAlt(d, routes) {
+  if (!d.pairs.every((l) => legKey(l) in routes)) return null;
+  const dist = (i, j) => {
+    const r = routes[legKey({ from: d.stops[i], to: d.stops[j] })];
+    return r ? r.distance : distanceM(d.stops[i], d.stops[j]);
+  };
+  const { order, exact } = bestOrder(d.stops, dist);
+  const same = order.every((v, i) => v === i);
+  if (same || pathLength(d.stops, order, dist) >= pathLength(d.stops, [...d.stops.keys()], dist) - 1) {
+    return null;
+  }
+  const stops = order.map((v, i) => ({ ...d.stops[v], no: i + 1 }));
+  return { stops, legs: makeLegs(stops), exact };
+}
+
 // 번호가 적힌 핀 이미지 (SVG). 번호는 숫자만 들어간다
 function numberPin(kakao, color, n) {
   const svg =
@@ -39,6 +59,8 @@ export default function TripMap({ trip }) {
   const drawn = useRef([]); // 지금 지도에 올린 마커 · 선 · 라벨
   const routeCache = useRef({}); // 구간 키 → 경로 | null(실패). 일정이 바뀌어도 받은 것은 다시 묻지 않는다
   const pending = useRef(new Set()); // 요청 중인 구간 키
+  const queue = useRef([]); // 아직 요청하지 않은 구간
+  const active = useRef(0); // 요청 중인 수
   const alive = useRef(true);
   const [kakao, setKakao] = useState(null);
   const [error, setError] = useState("");
@@ -50,7 +72,7 @@ export default function TripMap({ trip }) {
 
   // 일차별 코스: items는 서버가 일차 → 담은 순서로 준다. 좌표가 없는 장소는 뺀다
   // 각 일차에는 더 짧은 순서(alt)가 있으면 함께 담는다 (직선거리로 고른 후보. 실제로 짧은지는 길을 받은 뒤 본다)
-  const { days, skipped } = useMemo(() => {
+  const { days: base, skipped } = useMemo(() => {
     let skipped = 0;
     const days = [];
     for (let day = 1; day <= trip.day_count; day++) {
@@ -65,7 +87,14 @@ export default function TripMap({ trip }) {
         stops.push({ no: stops.length + 1, place: it.place, lat, lng });
       }
       let alt = null;
-      if (stops.length >= 3) {
+      let pairs = [];
+      if (stops.length >= 3 && stops.length <= ROAD_MAX) {
+        // 장소가 적으면 모든 쌍(방향까지)의 자동차 길을 받아 그 거리로 순서를 고른다 (roadAlt)
+        pairs = stops.flatMap((a) =>
+          stops.filter((b) => b !== a).map((b) => ({ from: a, to: b, straight: distanceM(a, b) }))
+        );
+      } else if (stops.length > ROAD_MAX) {
+        // 많으면 호출이 너무 늘어서 직선거리로 후보를 고른다
         const { order, exact } = bestOrder(stops);
         const same = order.every((v, i) => v === i);
         if (!same && pathLength(stops, order) < pathLength(stops, [...stops.keys()]) - 1) {
@@ -73,10 +102,16 @@ export default function TripMap({ trip }) {
           alt = { stops: altStops, legs: makeLegs(altStops), exact };
         }
       }
-      days.push({ day, stops, legs: makeLegs(stops), alt });
+      days.push({ day, stops, legs: makeLegs(stops), pairs, alt });
     }
     return { days, skipped };
   }, [trip]);
+
+  // 모든 쌍의 길을 받으면 그 거리로 추천 순서를 정한다
+  const days = useMemo(
+    () => base.map((d) => (d.pairs.length ? { ...d, alt: roadAlt(d, routes) } : d)),
+    [base, routes]
+  );
 
   // 추천 순서를 미리 보는 일차는 그 순서로 바꿔 그린다 (원래 순서는 orig에 둔다)
   const view = days.map((d) =>
@@ -131,28 +166,47 @@ export default function TripMap({ trip }) {
   // 구간마다 서버에 자동차 길을 묻는다 (받은 것 · 요청 중인 것은 건너뛴다)
   useEffect(() => {
     alive.current = true;
-    for (const leg of days.flatMap((d) => [...d.legs, ...(d.alt ? d.alt.legs : [])])) {
+    // 지금 순서의 구간을 먼저, 그다음 추천용(모든 쌍 · 직선으로 고른 후보)을 줄에 세운다
+    const wanted = [
+      ...base.flatMap((d) => d.legs),
+      ...base.flatMap((d) => [...d.pairs, ...(d.alt ? d.alt.legs : [])]),
+    ];
+    for (const leg of wanted) {
       const key = legKey(leg);
       if (key in routeCache.current || pending.current.has(key)) continue;
       pending.current.add(key);
+      queue.current.push(leg);
       setFinding((n) => n + 1);
+    }
+    pump();
+    return () => {
+      alive.current = false;
+    };
+  }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 줄에 선 구간을 MAX_ACTIVE개씩 요청한다 (한꺼번에 보내면 호출 제한에 걸릴 수 있다)
+  function pump() {
+    while (active.current < MAX_ACTIVE && queue.current.length) {
+      const leg = queue.current.shift();
+      const key = legKey(leg);
+      active.current++;
       api(
         `/api/directions?origin=${encodeURIComponent(leg.from.place.contentid)}` +
           `&destination=${encodeURIComponent(leg.to.place.contentid)}`
       )
         .catch(() => null) // 실패한 구간은 직선으로 둔다
         .then((route) => {
+          active.current--;
           pending.current.delete(key);
           routeCache.current[key] = route;
-          if (!alive.current) return;
-          setFinding((n) => n - 1);
-          setRoutes({ ...routeCache.current });
+          if (alive.current) {
+            setFinding((n) => n - 1);
+            setRoutes({ ...routeCache.current });
+          }
+          pump();
         });
     }
-    return () => {
-      alive.current = false;
-    };
-  }, [days]);
+  }
 
   // 지도 만들기 (한 번)
   useEffect(() => {
