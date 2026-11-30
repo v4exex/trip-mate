@@ -356,6 +356,7 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
     const map = mapRef.current;
     const bounds = new kakao.maps.LatLngBounds();
     let count = 0;
+    const labels = []; // { path, el }: 선을 다 그린 뒤 자리를 정해 올린다
     for (const d of shown) {
       const color = dayColor(d.day);
       // 추천 순서를 미리 보는 중이면 원래 순서의 길을 회색 점선으로 같이 보인다
@@ -375,6 +376,16 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
         drawn.current.push(gray);
         for (const p of path) bounds.extend(p);
       }
+      const lines = []; // 이 일차의 { line, route }: 라벨에 마우스를 올리면 그 선만 강조한다
+      const highlight = (on, mine) => {
+        for (const o of lines) {
+          const me = o.line === mine;
+          o.line.setOptions({
+            strokeWeight: on && me ? 9 : o.route ? 5 : 3,
+            strokeOpacity: on ? (me ? 1 : 0.15) : o.route ? 0.85 : 0.6,
+          });
+        }
+      };
       for (const l of d.legs) {
         const route = routes[legKey(l)];
         const path = route
@@ -393,21 +404,26 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
         });
         line.setMap(map);
         drawn.current.push(line);
+        lines.push({ line, route });
         for (const p of path) bounds.extend(p);
-        // 구간 가운데에 라벨 (숫자 · 단위만 들어간다)
-        const middle = path[Math.floor(path.length / 2)];
+        // 구간 라벨: "1→2 · 5.1km · 10분". 어느 구간인지 번호(출발점은 집)를 함께 적는다
+        // 구간마다 선 위의 다른 자리에 두어 겹친 선의 라벨끼리 포개지지 않게 한다
+        // (자리는 아래에서 다 모은 뒤, 이미 놓인 라벨과 멀리 떨어진 곳으로 정한다)
+        const from = l.from.virtual ? "집" : l.from.no;
         const text = route
           ? `${formatDistance(route.distance)} · ${formatDuration(route.duration)}`
           : `직선 ${formatDistance(l.straight)}`;
-        const label = new kakao.maps.CustomOverlay({
-          position: middle,
-          content:
-            `<div style="background:#fff;border:1px solid ${color};color:#212529;` +
-            `border-radius:10px;padding:0 6px;font-size:11px;white-space:nowrap">${text}</div>`,
-          zIndex: 1,
-        });
-        label.setMap(map);
-        drawn.current.push(label);
+        const el = document.createElement("div");
+        el.style.cssText =
+          `background:#fff;border:2px solid ${color};color:#212529;border-radius:12px;` +
+          `padding:1px 7px;font-size:11px;white-space:nowrap;cursor:default;box-shadow:0 1px 3px rgba(0,0,0,.25)`;
+        const tag = document.createElement("b");
+        tag.style.color = color;
+        tag.textContent = `${from}→${l.to.no}`;
+        el.append(tag, ` ${text}`);
+        el.addEventListener("mouseenter", () => highlight(true, line));
+        el.addEventListener("mouseleave", () => highlight(false, line));
+        labels.push({ path, el });
       }
       for (const s of d.stops) {
         const marker = new kakao.maps.Marker({
@@ -430,11 +446,41 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
     } else if (count > 1) {
       map.setBounds(bounds, 60, 60, 60, 60);
     }
+    // 라벨 자리: 선 위의 여러 후보 중, 이미 놓은 라벨과 가장 멀리 떨어진 곳(충분히 멀면 가운데에 가까운 곳)을 고른다.
+    // 거리는 도(度) 단위로 잰다(경도는 위도 36° 기준으로 줄임). 보이는 영역 대각선의 14% 이상이면 겹치지 않는다고 본다
+    const sw = bounds.getSouthWest();
+    const ne = bounds.getNorthEast();
+    const gap = 0.14 * Math.hypot((ne.getLat() - sw.getLat()), (ne.getLng() - sw.getLng()) * 0.81);
+    const FRACTIONS = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9];
+    const placed = [];
+    for (const { path, el } of labels) {
+      let best = null;
+      let bestSep = -1;
+      for (const f of FRACTIONS) {
+        const p = path[Math.floor((path.length - 1) * f)];
+        const sep = placed.reduce(
+          (m, q) => Math.min(m, Math.hypot(p.getLat() - q.getLat(), (p.getLng() - q.getLng()) * 0.81)),
+          Infinity
+        );
+        if (sep >= gap) {
+          best = p;
+          break;
+        }
+        if (sep > bestSep) {
+          best = p;
+          bestSep = sep;
+        }
+      }
+      placed.push(best);
+      const label = new kakao.maps.CustomOverlay({ position: best, content: el, zIndex: 3 });
+      label.setMap(map);
+      drawn.current.push(label);
+    }
     return () => {
       for (const o of drawn.current) o.setMap(null);
       drawn.current = [];
     };
-  }, [kakao, trip, hidden, routes, preview]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kakao, trip, hidden, routes, preview, endAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 보이는 일차가 바뀌면 열려 있던 카드는 닫는다
   useEffect(() => setSelected(null), [hidden, trip, preview]);
