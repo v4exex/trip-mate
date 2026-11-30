@@ -232,10 +232,13 @@ export default function TripDetail() {
                     <Link to={`/places/${it.place.contentid}`}>{it.place.title}</Link>
                     <button
                       type="button"
-                      className="btn btn-sm btn-outline-secondary"
+                      className="btn btn-light btn-sm rounded-circle border d-flex align-items-center justify-content-center text-danger"
+                      style={{ width: 28, height: 28 }}
+                      title="일정에서 빼기"
+                      aria-label={`${it.place.title} 일정에서 빼기`}
                       onClick={() => onRemove(it.id)}
                     >
-                      빼기
+                      <i className="bi bi-dash-lg"></i>
                     </button>
                   </li>
                 ))}

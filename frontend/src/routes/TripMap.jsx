@@ -813,26 +813,36 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
                           )}
                         </div>
                         {canDrag && (
-                          <div className="d-flex align-items-center gap-1 flex-shrink-0">
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-secondary py-0 px-1"
-                              aria-label={`${s.place.title} 위로`}
-                              disabled={i === 0}
-                              onClick={() => doMove(s.id, d.day, real[i - 1].id)}
+                          <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                            <div
+                              className="d-flex flex-column rounded-pill border bg-light overflow-hidden"
+                              style={{ width: 28 }}
                             >
-                              <i className="bi bi-chevron-up"></i>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-secondary py-0 px-1"
-                              aria-label={`${s.place.title} 아래로`}
-                              disabled={i === real.length - 1}
-                              onClick={() => doMove(s.id, d.day, i + 2 < real.length ? real[i + 2].id : null)}
-                            >
-                              <i className="bi bi-chevron-down"></i>
-                            </button>
-                            <i className="bi bi-grip-vertical text-muted" aria-hidden="true"></i>
+                              <button
+                                type="button"
+                                className="btn btn-link btn-sm p-0 d-flex align-items-center justify-content-center text-secondary"
+                                style={{ height: 24, border: 0, borderRadius: 0 }}
+                                title="위로"
+                                aria-label={`${s.place.title} 위로`}
+                                disabled={i === 0}
+                                onClick={() => doMove(s.id, d.day, real[i - 1].id)}
+                              >
+                                <i className="bi bi-caret-up-fill" style={{ fontSize: 12 }}></i>
+                              </button>
+                              <div className="border-top"></div>
+                              <button
+                                type="button"
+                                className="btn btn-link btn-sm p-0 d-flex align-items-center justify-content-center text-secondary"
+                                style={{ height: 24, border: 0, borderRadius: 0 }}
+                                title="아래로"
+                                aria-label={`${s.place.title} 아래로`}
+                                disabled={i === real.length - 1}
+                                onClick={() => doMove(s.id, d.day, i + 2 < real.length ? real[i + 2].id : null)}
+                              >
+                                <i className="bi bi-caret-down-fill" style={{ fontSize: 12 }}></i>
+                              </button>
+                            </div>
+                            <i className="bi bi-grip-vertical text-muted fs-5" aria-hidden="true"></i>
                           </div>
                         )}
                       </li>

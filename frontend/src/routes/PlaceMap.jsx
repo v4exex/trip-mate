@@ -162,14 +162,21 @@ export default function PlaceMap({ title, type }) {
   }, [kakao, places, off]);
 
   // 종류를 켜고 끈다. 꺼진 종류의 장소 카드가 열려 있으면 닫는다
+  // 전체가 켜진 상태에서 종류를 누르면 그 종류만 남긴다. 그 뒤로는 눌러서 하나씩 더하고 뺀다
+  // 모두 꺼지면 전체로 돌아간다
   function toggleType(code) {
-    setOff((prev) => {
-      const next = new Set(prev);
+    const codes = Object.keys(TYPES);
+    let next;
+    if (off.size === 0) {
+      next = new Set(codes.filter((c) => c !== code));
+    } else {
+      next = new Set(off);
       if (next.has(code)) next.delete(code);
       else next.add(code);
-      return next;
-    });
-    if (selected && String(selected.contenttypeid) === String(code)) setSelected(null);
+      if (next.size === codes.length) next = new Set();
+    }
+    setOff(next);
+    if (selected && next.has(String(selected.contenttypeid))) setSelected(null);
   }
 
   function onHeart() {
@@ -183,8 +190,19 @@ export default function PlaceMap({ title, type }) {
     <div>
       {error && <div className="alert alert-danger">{error}</div>}
       <div className="d-flex flex-wrap align-items-center gap-2 small mb-2">
+        <button
+          type="button"
+          className={`btn btn-sm rounded-pill d-inline-flex align-items-center gap-1 px-3 py-1 ${
+            off.size === 0 ? "btn-dark" : "btn-outline-secondary"
+          }`}
+          aria-pressed={off.size === 0}
+          onClick={() => setOff(new Set())}
+        >
+          모두 보기
+          {places && <span style={{ opacity: 0.6, fontSize: "0.85em" }}>{places.length}</span>}
+        </button>
         {Object.entries(TYPES).map(([code, name]) => {
-          const on = !off.has(code);
+          const on = off.size > 0 && !off.has(code);
           const color = TYPE_COLORS[code];
           const count = (places || []).filter((p) => p.contenttypeid === code).length;
           return (
@@ -220,15 +238,6 @@ export default function PlaceMap({ title, type }) {
             </button>
           );
         })}
-        {off.size > 0 && (
-          <button
-            type="button"
-            className="btn btn-sm btn-dark rounded-pill d-inline-flex align-items-center gap-1 px-3 py-1"
-            onClick={() => setOff(new Set())}
-          >
-            <i className="bi bi-arrow-counterclockwise"></i>전체 보기
-          </button>
-        )}
       </div>
       <div className="position-relative">
         <div ref={box} className="rounded border" style={{ height: "70vh" }}></div>
