@@ -304,3 +304,235 @@ def test_없는_항목_빼기는_404(made):
     res = client.delete(f"/api/trips/{trip['id']}/places/0")
     assert res.status_code == 404
     assert res.json()['detail'] == '담은 장소를 찾을 수 없습니다.'
+
+
+# ---- 순서 바꾸기 (spec/trip-order.md) — 23번부터 ----
+
+@pytest.fixture
+def four():
+    """장소 4곳의 contentid."""
+    with SessionLocal() as db:
+        rows = db.execute(
+            text('SELECT contentid FROM places ORDER BY contentid LIMIT 4')
+        ).all()
+    return [r[0] for r in rows]
+
+
+def fill(made, ids_by_day, **kw):
+    """{일차: [contentid …]}대로 담은 일정을 만들고 (일정, {contentid-일차: 항목 id})를 돌려준다."""
+    trip = make(made, **kw)
+    item = {}
+    for day, ids in ids_by_day.items():
+        for cid in ids:
+            res = add(trip['id'], cid, day)
+            assert res.status_code == 201, res.text
+            item[(cid, day)] = res.json()['id']
+    return trip, item
+
+
+def order(trip_id):
+    """일정 보기의 items를 [(일차, contentid)]로."""
+    return [(it['day'], it['place']['contentid']) for it in view(trip_id)['items']]
+
+
+def move(trip_id, item_id, day, before_id):
+    return client.patch(
+        f'/api/trips/{trip_id}/places/{item_id}', json={'day': day, 'before_id': before_id}
+    )
+
+
+# 23. 새로 담으면 그 일차의 맨 끝
+def test_새로_담으면_그_일차의_맨_끝(made, four):
+    a, b, c, d = four
+    trip, _ = fill(made, {1: [a, b, c], 2: [d]})
+    assert order(trip['id']) == [(1, a), (1, b), (1, c), (2, d)]
+    assert add(trip['id'], d, 1).status_code == 201  # 다른 일차에 담아도 그 일차의 끝
+    assert order(trip['id']) == [(1, a), (1, b), (1, c), (1, d), (2, d)]
+
+
+# 24. 같은 일차에서 before_id 앞으로
+def test_같은_일차에서_앞으로_옮긴다(made, four):
+    a, b, c, d = four
+    trip, item = fill(made, {1: [a, b, c], 2: [d]})
+    res = move(trip['id'], item[(c, 1)], 1, item[(a, 1)])  # c를 a 앞으로
+    assert res.status_code == 200
+    assert order(trip['id']) == [(1, c), (1, a), (1, b), (2, d)]
+    res = move(trip['id'], item[(a, 1)], 1, item[(b, 1)])  # a는 이미 b 바로 앞 — 그대로
+    assert res.status_code == 200
+    assert order(trip['id']) == [(1, c), (1, a), (1, b), (2, d)]
+    res = move(trip['id'], item[(a, 1)], 1, item[(c, 1)])  # a를 c 앞으로
+    assert order(trip['id']) == [(1, a), (1, c), (1, b), (2, d)]
+
+
+# 25. before_id가 null이면 맨 끝
+def test_before_id가_null이면_맨_끝(made, four):
+    a, b, c, d = four
+    trip, item = fill(made, {1: [a, b, c]})
+    res = move(trip['id'], item[(a, 1)], 1, None)
+    assert res.status_code == 200
+    assert order(trip['id']) == [(1, b), (1, c), (1, a)]
+    res = move(trip['id'], item[(a, 1)], 1, None)  # 이미 끝이어도 200, 그대로
+    assert res.status_code == 200
+    assert order(trip['id']) == [(1, b), (1, c), (1, a)]
+
+
+# 26. 다른 일차로 옮기기
+def test_다른_일차로_옮긴다(made, four):
+    a, b, c, d = four
+    trip, item = fill(made, {1: [a, b, c], 2: [d, a]})
+    res = move(trip['id'], item[(b, 1)], 2, item[(a, 2)])  # 1일차 b를 2일차 a 앞으로
+    assert res.status_code == 200
+    assert order(trip['id']) == [(1, a), (1, c), (2, d), (2, b), (2, a)]
+    res = move(trip['id'], item[(c, 1)], 2, None)  # 맨 끝으로
+    assert order(trip['id']) == [(1, a), (2, d), (2, b), (2, a), (2, c)]
+    day = {it['id']: it['day'] for it in res.json()['items']}
+    assert day[item[(c, 1)]] == 2  # 항목 번호는 그대로, 일차만 바뀐다
+    res = move(trip['id'], item[(a, 1)], 3, None)  # 장소가 없는 3일차로
+    assert order(trip['id']) == [(2, d), (2, b), (2, a), (2, c), (3, a)]
+
+
+# 27. 응답은 GET과 같은 모양
+def test_응답은_일정_보기와_같다(made, four):
+    a, b, c, d = four
+    trip, item = fill(made, {1: [a, b], 2: [c]})
+    res = move(trip['id'], item[(b, 1)], 2, item[(c, 2)])
+    assert res.status_code == 200
+    data = res.json()
+    assert set(data) == {'id', 'title', 'start_date', 'end_date', 'day_count', 'items'}
+    assert data == view(trip['id'])
+    assert set(data['items'][0]) == {'id', 'day', 'place'}
+
+
+# 28. 가려는 일차에 같은 장소가 있으면 409
+def test_같은_장소가_있는_일차로는_옮길_수_없다(made, four):
+    a, b, c, d = four
+    trip, item = fill(made, {1: [a, b], 2: [a, c]})
+    before = order(trip['id'])
+    res = move(trip['id'], item[(a, 1)], 2, None)
+    assert res.status_code == 409
+    assert res.json()['detail'] == '이미 그 날에 담긴 장소입니다.'
+    assert order(trip['id']) == before
+    # 같은 일차 안에서 자리만 바꾸는 것은 막히지 않는다
+    assert move(trip['id'], item[(a, 2)], 2, None).status_code == 200
+
+
+# 29. day 범위
+def test_옮길_일차_범위(made, four):
+    a, b, c, d = four
+    trip, item = fill(made, {1: [a, b]})  # 3일 일정
+    before = order(trip['id'])
+    for bad in (0, -1, 4):
+        res = move(trip['id'], item[(a, 1)], bad, None)
+        assert res.status_code == 400
+        assert res.json()['detail'] == '일차는 1부터 3까지입니다.'
+    assert order(trip['id']) == before
+    assert move(trip['id'], item[(a, 1)], 3, None).status_code == 200
+    assert move(trip['id'], item[(a, 1)], 1, None).status_code == 200
+
+
+# 30. before_id가 올바르지 않음
+def test_놓을_위치가_올바르지_않으면_400(made, four):
+    a, b, c, d = four
+    trip, item = fill(made, {1: [a, b], 2: [c]})
+    before = order(trip['id'])
+    wrong = (
+        item[(a, 1)],  # 항목 자신
+        item[(c, 2)],  # 다른 일차의 항목 (1일차로 옮기는데 기준이 2일차 항목)
+        0,  # 없는 항목
+    )
+    for before_id in wrong:
+        res = move(trip['id'], item[(a, 1)], 1, before_id)
+        assert res.status_code == 400
+        assert res.json()['detail'] == '놓을 위치가 올바르지 않습니다.'
+    assert order(trip['id']) == before
+
+
+# 31. 없는 항목 · 남의 항목 · 없는 일정은 404
+def test_없는_항목_남의_일정은_404(made, four):
+    a, b, c, d = four
+    mine, my_item = fill(made, {1: [a]})
+    other, other_item = fill(made, {1: [b]})
+    res = move(mine['id'], other_item[(b, 1)], 1, None)
+    assert res.status_code == 404
+    assert res.json()['detail'] == '담은 장소를 찾을 수 없습니다.'
+    assert order(other['id']) == [(1, b)]
+    assert move(mine['id'], 0, 1, None).status_code == 404
+    res = move(0, my_item[(a, 1)], 1, None)
+    assert res.status_code == 404
+    assert res.json()['detail'] == '일정을 찾을 수 없습니다.'
+    assert order(mine['id']) == [(1, a)]
+
+
+# 32. 필드가 없거나 형식이 틀리면 422
+def test_옮기기_필드가_틀리면_422(made, four):
+    a, b, c, d = four
+    trip, item = fill(made, {1: [a, b]})
+    url = f"/api/trips/{trip['id']}/places/{item[(a, 1)]}"
+    assert client.patch(url, json={}).status_code == 422
+    assert client.patch(url, json={'day': 1}).status_code == 422
+    assert client.patch(url, json={'before_id': None}).status_code == 422
+    assert client.patch(url, json={'day': 'x', 'before_id': None}).status_code == 422
+    assert client.patch(url, json={'day': 1, 'before_id': 'x'}).status_code == 422
+    assert order(trip['id']) == [(1, a), (1, b)]
+
+
+# 33. 그 일차의 순서를 통째로 바꾼다
+def test_일차_순서를_통째로_바꾼다(made, four):
+    a, b, c, d = four
+    trip, item = fill(made, {1: [a, b, c], 2: [d]})
+    ids = [item[(c, 1)], item[(a, 1)], item[(b, 1)]]
+    res = client.put(f"/api/trips/{trip['id']}/days/1/order", json={'item_ids': ids})
+    assert res.status_code == 200
+    assert order(trip['id']) == [(1, c), (1, a), (1, b), (2, d)]  # 2일차는 그대로
+    assert res.json() == view(trip['id'])
+    assert set(res.json()) == {'id', 'title', 'start_date', 'end_date', 'day_count', 'items'}
+
+
+# 34. 일부만 보내면 보낸 것이 앞, 나머지는 기존 순서로 뒤에
+def test_일부만_보내면_나머지는_뒤에_기존_순서로(made, four):
+    a, b, c, d = four
+    trip, item = fill(made, {1: [a, b, c, d]})
+    url = f"/api/trips/{trip['id']}/days/1/order"
+    res = client.put(url, json={'item_ids': [item[(c, 1)], item[(a, 1)]]})
+    assert res.status_code == 200
+    assert order(trip['id']) == [(1, c), (1, a), (1, b), (1, d)]
+    assert client.put(url, json={'item_ids': []}).status_code == 200  # 빈 목록은 그대로
+    assert order(trip['id']) == [(1, c), (1, a), (1, b), (1, d)]
+
+
+# 35. 그 일차의 항목이 아니거나 중복이면 400
+def test_순서에_엉뚱한_항목이_있으면_400(made, four):
+    a, b, c, d = four
+    trip, item = fill(made, {1: [a, b], 2: [c]})
+    other, other_item = fill(made, {1: [d]})
+    before = order(trip['id'])
+    url = f"/api/trips/{trip['id']}/days/1/order"
+    for ids in (
+        [item[(a, 1)], item[(c, 2)]],  # 2일차 항목
+        [item[(a, 1)], other_item[(d, 1)]],  # 다른 일정의 항목
+        [item[(a, 1)], 0],  # 없는 항목
+        [item[(a, 1)], item[(a, 1)]],  # 중복
+    ):
+        res = client.put(url, json={'item_ids': ids})
+        assert res.status_code == 400
+        assert res.json()['detail'] == '순서에 담긴 장소가 그 날의 장소와 다릅니다.'
+    assert order(trip['id']) == before
+    assert order(other['id']) == [(1, d)]
+
+
+# 36. 일차 범위 · 없는 일정 · 필드
+def test_일차_순서_바꾸기_오류(made, four):
+    a, b, c, d = four
+    trip, item = fill(made, {1: [a, b]})  # 3일 일정
+    for bad in (0, -1, 4):
+        res = client.put(f"/api/trips/{trip['id']}/days/{bad}/order", json={'item_ids': []})
+        assert res.status_code == 400
+        assert res.json()['detail'] == '일차는 1부터 3까지입니다.'
+    res = client.put('/api/trips/0/days/1/order', json={'item_ids': []})
+    assert res.status_code == 404
+    assert res.json()['detail'] == '일정을 찾을 수 없습니다.'
+    url = f"/api/trips/{trip['id']}/days/1/order"
+    assert client.put(url, json={}).status_code == 422
+    assert client.put(url, json={'item_ids': 'x'}).status_code == 422
+    assert client.put(url, json={'item_ids': ['x']}).status_code == 422
+    assert order(trip['id']) == [(1, a), (1, b)]

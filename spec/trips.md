@@ -36,7 +36,7 @@
 
 일정 하나 보기 — `GET /api/trips/{id}`
 - 성공 `200`: `Trip` 필드 + `day_count`(정수, 시작일부터 종료일까지 날수) + `items`
-  - `items`: 담은 장소 배열, `day` 오름차순 → 담은 순서(`id`). 각 항목 `{ "id": 정수, "day": 정수, "place": PlaceOut }`
+  - `items`: 담은 장소 배열, `day` 오름차순 → 그 일차 안의 순서(`position`, 새로 담으면 맨 끝이라 담은 순서와 같다. 바꾸는 법은 `spec/trip-order.md`) → `id`. 각 항목 `{ "id": 정수, "day": 정수, "place": PlaceOut }`
 - 실패 `404`: "일정을 찾을 수 없습니다."
 
 일정 고치기 — `PUT /api/trips/{id}`
@@ -72,7 +72,7 @@
 ## 데이터
 
 - 표 `trips`: `id`(기본키, 자동 번호), `title`, `start_date`, `end_date`
-- 표 `trip_places`: `id`(기본키), `trip_id`(`trips.id` 외래키, 일정이 지워지면 함께 지움), `contentid`, `day`. `(trip_id, contentid, day)`는 하나만 있을 수 있다
+- 표 `trip_places`: `id`(기본키), `trip_id`(`trips.id` 외래키, 일정이 지워지면 함께 지움), `contentid`, `day`, `position`(그 일차 안의 순서, `spec/trip-order.md`). `(trip_id, contentid, day)`는 하나만 있을 수 있다
 - `contentid`는 `places`와 외래키로 묶지 않는다 (`seed.py`가 `places`를 지우고 다시 넣기 때문). 담을 때 서버가 장소가 있는지 확인한다
 - 장소가 `places`에서 사라진 항목은 일정 상세에서 건너뛴다
 

@@ -21,19 +21,24 @@ const ROAD_MAX = 6;
 const MAX_ACTIVE = 4; // 한 번에 보내는 길찾기 요청 수
 
 // 모든 쌍의 길을 받은 일차의 추천 순서 (받는 중이면 null). 길을 못 구한 쌍은 직선거리로 친다
-function roadAlt(d, routes) {
+// endId가 있으면 그 숙소를 하루의 마지막으로 고정한다. 지금 순서(d.stops)도 이미 그 숙소로 끝나므로(layout에서 옮겨 둔다) 같은 조건으로 비교된다
+const BIG = 1e12; // 마지막으로 고정한 숙소에서 나가는 구간에 물려, 숙소가 끝에 오게 만든다
+function roadAlt(d, routes, endId) {
   if (!d.pairs.every((l) => legKey(l) in routes)) return null;
-  const dist = (i, j) => {
+  const road = (i, j) => {
     const r = routes[legKey({ from: d.stops[i], to: d.stops[j] })];
     return r ? r.distance : distanceM(d.stops[i], d.stops[j]);
   };
+  const e = endId ? d.stops.findIndex((s) => s.place.contentid === endId) : -1;
+  const end = e > 0 ? e : -1; // 첫 장소는 숙소로 고정하지 않는다
+  const dist = end > 0 ? (i, j) => (i === end ? BIG : road(i, j)) : road;
+  const cost = (order) => pathLength(d.stops, order, road);
   const { order, exact } = bestOrder(d.stops, dist);
-  const same = order.every((v, i) => v === i);
-  if (same || pathLength(d.stops, order, dist) >= pathLength(d.stops, [...d.stops.keys()], dist) - 1) {
-    return null;
-  }
-  const stops = order.map((v, i) => ({ ...d.stops[v], no: i + 1 }));
-  return { stops, legs: makeLegs(stops), exact };
+  const identity = [...d.stops.keys()];
+  if (order.every((v, i) => v === i) || cost(order) >= cost(identity) - 1) return null;
+  const off = d.stops[0].virtual ? 0 : 1; // 숙소 출발점(번호 0)이 있으면 장소 번호는 1번부터
+  const stops = order.map((v, i) => ({ ...d.stops[v], no: i + off }));
+  return { stops, legs: makeLegs(stops), exact, lodging: end > 0 ? d.stops[end] : null };
 }
 
 // 번호가 적힌 핀 이미지 (SVG). 번호는 숫자만 들어간다
@@ -51,9 +56,23 @@ function numberPin(kakao, color, n) {
   );
 }
 
+// 전날 숙소에서 출발하는 점의 핀 (집 모양, 번호 없음)
+function homePin(kakao, color) {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="34" height="42" viewBox="0 0 34 42">` +
+    `<path d="M17 1C8.5 1 2 7.5 2 16c0 11 15 25 15 25s15-14 15-25C32 7.5 25.5 1 17 1z" ` +
+    `fill="${color}" stroke="#fff" stroke-width="2"/>` +
+    `<path d="M9.5 17L17 10l7.5 7h-2v6.5h-4v-4.5h-3v4.5h-4V17z" fill="#fff"/></svg>`;
+  return new kakao.maps.MarkerImage(
+    "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg),
+    new kakao.maps.Size(34, 42),
+    { offset: new kakao.maps.Point(17, 42) }
+  );
+}
+
 // 일정에 담은 장소를 일차별로 1번, 2번, 3번… 번호를 달아 자동차 길로 잇고 거리 · 시간을 보인다.
 // 길을 못 구한 구간(요청 중 · 실패)은 점선 직선과 직선거리로 보인다
-export default function TripMap({ trip }) {
+export default function TripMap({ trip, onMove, onSaveOrder }) {
   const box = useRef(null);
   const mapRef = useRef(null);
   const drawn = useRef([]); // 지금 지도에 올린 마커 · 선 · 라벨
@@ -66,17 +85,24 @@ export default function TripMap({ trip }) {
   const [error, setError] = useState("");
   const [hidden, setHidden] = useState(() => new Set()); // 지도에서 뺀 일차
   const [preview, setPreview] = useState(() => new Set()); // 추천 순서로 미리 보는 일차
+  const [endAt, setEndAt] = useState({}); // 일차 → 그날의 마지막으로 고정한 숙소(contentid). 없으면 고정 안 함
   const [selected, setSelected] = useState(null);
   const [routes, setRoutes] = useState({});
   const [finding, setFinding] = useState(0); // 요청 중인 구간 수
+  const [drag, setDrag] = useState(null); // 끌고 있는 장소 { id: 담은 항목 번호, day }
+  const [over, setOver] = useState(null); // 놓을 자리 { day, beforeId(그 항목 앞, null이면 맨 끝) }
+  const [moveError, setMoveError] = useState("");
+  const [moveInfo, setMoveInfo] = useState("");
 
   // 일차별 코스: items는 서버가 일차 → 담은 순서로 준다. 좌표가 없는 장소는 뺀다
   // 각 일차에는 더 짧은 순서(alt)가 있으면 함께 담는다 (직선거리로 고른 후보. 실제로 짧은지는 길을 받은 뒤 본다)
-  const { days: base, skipped } = useMemo(() => {
+  // 전날 "숙소에서 마무리"를 켰다면 그 숙소가 오늘의 출발점이다 (stops의 맨 앞, virtual: 번호 0, 오늘 장소로 담기지 않은 점)
+  const { days: layout, skipped } = useMemo(() => {
     let skipped = 0;
     const days = [];
+    let prevLodging = null; // 전날 숙소에서 마무리하기로 고른 숙소
     for (let day = 1; day <= trip.day_count; day++) {
-      const stops = [];
+      const real = [];
       for (const it of trip.items.filter((x) => x.day === day)) {
         const lat = parseFloat(it.place.mapy);
         const lng = parseFloat(it.place.mapx);
@@ -84,38 +110,82 @@ export default function TripMap({ trip }) {
           skipped++;
           continue;
         }
-        stops.push({ no: stops.length + 1, place: it.place, lat, lng });
+        real.push({ no: real.length + 1, id: it.id, place: it.place, lat, lng });
       }
+      // 오늘 같은 숙소가 이미 담겨 있으면 그 장소가 출발점 역할을 하므로 따로 만들지 않는다
+      const start =
+        prevLodging && real.length > 0 && !real.some((s) => s.place.contentid === prevLodging.place.contentid)
+          ? { ...prevLodging, virtual: true, no: 0 }
+          : null;
+      // 그날의 숙소: 사용자가 담은 마지막 장소가 숙박이면 무조건 그 장소(autoLodging)다.
+      // 아니면 담은 숙박 중 사용자가 "숙소에서 마무리하기"로 고른 것(chosen)이다. 다음 일차는 그 숙소에서 출발한다
+      const lastReal = real[real.length - 1];
+      // 마지막 날은 그날 밤이 없으므로(집으로 돌아간다) 숙소 규칙을 쓰지 않는다
+      const isLastDay = day === trip.day_count;
+      const autoLodging = !isLastDay && lastReal && lastReal.place.contenttypeid === "32" ? lastReal : null;
+      // 고를 수 있는 숙박 (담은 순서 기준, 첫 장소 · 출발점 제외). 마지막이 숙박이면 고를 필요가 없다. 장소가 많은 일차(직선 방식)는 쓰지 않는다
+      const given = start ? [start, ...real] : real;
+      const lodgings =
+        !isLastDay && !autoLodging && given.length >= 2 && real.length <= ROAD_MAX
+          ? given.filter((s, i) => i > 0 && s.place.contenttypeid === "32")
+          : [];
+      const chosen = lodgings.find((l) => l.place.contentid === endAt[day]);
+      const endLodging = autoLodging ?? chosen ?? null;
+      prevLodging = endLodging;
+      // 고른 숙소는 사용자의 지금 순서에서도 마지막으로 옮긴다 (숙소에서 하루를 마친다는 뜻이므로). 나머지 순서는 그대로
+      const ordered = chosen
+        ? [...real.filter((s) => s !== chosen), chosen].map((s, i) => ({ ...s, no: i + 1 }))
+        : real;
+      const stops = start ? [start, ...ordered] : ordered;
       let alt = null;
       let pairs = [];
-      if (stops.length >= 3 && stops.length <= ROAD_MAX) {
-        // 장소가 적으면 모든 쌍(방향까지)의 자동차 길을 받아 그 거리로 순서를 고른다 (roadAlt)
+      if (stops.length >= 3 && real.length <= ROAD_MAX) {
+        // 장소가 적으면 모든 쌍(방향까지)의 자동차 길을 받아 그 거리로 순서를 고른다 (roadAlt).
+        // 출발점으로 들어가는 구간은 쓰지 않는다 (출발점은 고정)
         pairs = stops.flatMap((a) =>
-          stops.filter((b) => b !== a).map((b) => ({ from: a, to: b, straight: distanceM(a, b) }))
+          stops.filter((b) => b !== a && !b.virtual).map((b) => ({ from: a, to: b, straight: distanceM(a, b) }))
         );
-      } else if (stops.length > ROAD_MAX) {
+      } else if (real.length > ROAD_MAX) {
         // 많으면 호출이 너무 늘어서 직선거리로 후보를 고른다
         const { order, exact } = bestOrder(stops);
         const same = order.every((v, i) => v === i);
         if (!same && pathLength(stops, order) < pathLength(stops, [...stops.keys()]) - 1) {
-          const altStops = order.map((v, i) => ({ ...stops[v], no: i + 1 }));
+          const off = start ? 0 : 1;
+          const altStops = order.map((v, i) => ({ ...stops[v], no: i + off }));
           alt = { stops: altStops, legs: makeLegs(altStops), exact };
         }
       }
-      days.push({ day, stops, legs: makeLegs(stops), pairs, alt });
+      days.push({
+        day,
+        stops,
+        legs: makeLegs(stops),
+        pairs,
+        alt,
+        lodgings,
+        hasStart: !!start,
+        moved: !!chosen && real[real.length - 1] !== chosen, // 숙소를 마지막으로 옮겼는지
+        endId: endLodging ? endLodging.place.contentid : null,
+      });
     }
     return { days, skipped };
-  }, [trip]);
+  }, [trip, endAt]);
 
   // 모든 쌍의 길을 받으면 그 거리로 추천 순서를 정한다
   const days = useMemo(
-    () => base.map((d) => (d.pairs.length ? { ...d, alt: roadAlt(d, routes) } : d)),
-    [base, routes]
+    () => layout.map((d) => (d.pairs.length ? { ...d, alt: roadAlt(d, routes, d.endId) } : d)),
+    [layout, routes]
   );
 
   // 추천 순서를 미리 보는 일차는 그 순서로 바꿔 그린다 (원래 순서는 orig에 둔다)
   const view = days.map((d) =>
-    preview.has(d.day) && d.alt ? { ...d, stops: d.alt.stops, legs: d.alt.legs, orig: d.legs } : d
+    preview.has(d.day) && d.alt
+      ? {
+          ...d,
+          stops: d.alt.stops,
+          legs: d.alt.legs,
+          orig: d.legs, // 숙소로 돌아가는 구간도 들어 있다
+        }
+      : d
   );
   const shown = view.filter((d) => !hidden.has(d.day));
 
@@ -139,10 +209,62 @@ export default function TripMap({ trip }) {
     })
     .filter(Boolean);
 
-  // 그 일차만 지도에 보이고(나머지는 체크 끔) 총계도 그 일차만 된다. 이미 그 일차만 보이면 모두 켠다
+  // 그 일차만 지도에 보이고(나머지는 체크 끔) 총계도 그 일차만 된다. 위쪽에는 그 일차의 상세 상자가 펼쳐진다
   function soloDay(day) {
-    const only = shown.length === 1 && shown[0].day === day;
-    setHidden(only ? new Set() : new Set(days.map((d) => d.day).filter((x) => x !== day)));
+    setHidden(new Set(days.map((d) => d.day).filter((x) => x !== day)));
+  }
+
+  // 모든 일차를 다시 켠다 (위쪽은 일차별 한 줄 요약 목록으로 돌아간다)
+  function showAll() {
+    setHidden(new Set());
+  }
+
+  // 숙소에서 마무리하기: 켜면 그 숙소(기본은 마지막에 담은 숙박)를 끝으로 고정한다. 바꾸면 미리보기는 닫는다
+  function setEnd(day, id) {
+    setEndAt((prev) => {
+      const next = { ...prev };
+      if (id) next[day] = id;
+      else delete next[day];
+      return next;
+    });
+    setPreview((prev) => {
+      const next = new Set(prev);
+      next.delete(day);
+      return next;
+    });
+  }
+
+  // 장소를 day일차의 beforeId 항목 앞(null이면 맨 끝)으로 옮기고 서버에 바로 저장한다
+  async function doMove(itemId, day, beforeId) {
+    setDrag(null);
+    setOver(null);
+    setMoveError("");
+    setMoveInfo("");
+    if (!onMove || beforeId === itemId) return;
+    const message = await onMove(itemId, day, beforeId);
+    if (message) setMoveError(message);
+  }
+
+  // 추천 순서(그 일차의 alt)를 서버에 저장한다. 담은 순서가 바뀌므로 먼저 물어본다
+  async function saveRecommended(day, altStops) {
+    if (!onSaveOrder) return;
+    if (!window.confirm(`${day}일차의 담은 순서를 추천 순서로 바꿔 저장할까요? 지금 순서는 사라집니다.`)) return;
+    setMoveError("");
+    setMoveInfo("");
+    const message = await onSaveOrder(
+      day,
+      altStops.filter((x) => !x.virtual).map((x) => x.id)
+    );
+    if (message) {
+      setMoveError(message);
+      return;
+    }
+    setPreview((prev) => {
+      const next = new Set(prev);
+      next.delete(day);
+      return next;
+    });
+    setMoveInfo(`${day}일차를 추천 순서로 저장했습니다.`);
   }
 
   function togglePreview(day) {
@@ -168,8 +290,8 @@ export default function TripMap({ trip }) {
     alive.current = true;
     // 지금 순서의 구간을 먼저, 그다음 추천용(모든 쌍 · 직선으로 고른 후보)을 줄에 세운다
     const wanted = [
-      ...base.flatMap((d) => d.legs),
-      ...base.flatMap((d) => [...d.pairs, ...(d.alt ? d.alt.legs : [])]),
+      ...layout.flatMap((d) => d.legs),
+      ...layout.flatMap((d) => [...d.pairs, ...(d.alt ? d.alt.legs : [])]),
     ];
     for (const leg of wanted) {
       const key = legKey(leg);
@@ -182,7 +304,7 @@ export default function TripMap({ trip }) {
     return () => {
       alive.current = false;
     };
-  }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 줄에 선 구간을 MAX_ACTIVE개씩 요청한다 (한꺼번에 보내면 호출 제한에 걸릴 수 있다)
   function pump() {
@@ -290,9 +412,9 @@ export default function TripMap({ trip }) {
       for (const s of d.stops) {
         const marker = new kakao.maps.Marker({
           position: new kakao.maps.LatLng(s.lat, s.lng),
-          image: numberPin(kakao, color, s.no),
-          title: s.place.title,
-          zIndex: 2,
+          image: s.virtual ? homePin(kakao, color) : numberPin(kakao, color, s.no),
+          title: s.virtual ? `${s.place.title} (전날 숙소에서 출발)` : s.place.title,
+          zIndex: s.virtual ? 1 : 2, // 전날 도착 마커와 겹치면 번호 마커가 위에 보인다
         });
         kakao.maps.event.addListener(marker, "click", () => setSelected({ day: d.day, ...s }));
         marker.setMap(map);
@@ -335,13 +457,20 @@ export default function TripMap({ trip }) {
     return { distance, duration, straight };
   }
 
-  const totalStops = days.reduce((n, d) => n + d.stops.length, 0);
+  // 장소 수에는 전날 숙소 출발점(virtual)을 넣지 않는다
+  const placeCount = (d) => d.stops.filter((s) => !s.virtual).length;
+  const totalStops = days.reduce((n, d) => n + placeCount(d), 0);
+  // 장소가 있는 일차. 그중 지도에 보이는 일차가 하나뿐이면 그 일차에 맞춰 위쪽 상자를 펼친다
+  const withStops = days.filter((d) => placeCount(d) > 0);
+  const visibleWithStops = shown.filter((d) => placeCount(d) > 0);
+  const focusDay =
+    withStops.length === 1 ? withStops[0].day : visibleWithStops.length === 1 ? visibleWithStops[0].day : null;
   // 총계는 체크한(지도에 보이는) 일차만 더한다
   const total = shown.reduce(
     (t, d) => {
       const sum = summary(d);
       return {
-        stops: t.stops + d.stops.length,
+        stops: t.stops + placeCount(d),
         distance: t.distance + sum.distance,
         duration: t.duration + sum.duration,
         straight: t.straight + sum.straight,
@@ -380,53 +509,195 @@ export default function TripMap({ trip }) {
           </div>
         </div>
       )}
-      {suggestions.map((s) => {
-        const on = preview.has(s.day);
-        const names = (stops) => stops.map((x) => x.place.title).join(" → ");
-        return (
-          <div className="card border-primary mb-3" key={s.day}>
-            <div className="card-body py-2">
-              <div className="fw-bold mb-1">
-                <i className="bi bi-lightbulb me-1" style={{ color: dayColor(s.day) }}></i>
-                {s.day}일차에 더 짧은 순서가 있어요 ({formatDistance(s.saved)}
-                {s.savedTime >= 60 && ` · ${formatDuration(s.savedTime)}`} 단축)
-              </div>
-              <div className="small">
-                <div>
-                  <span className="text-muted">지금</span> {names(s.stops)}
-                  <div className="text-muted">
-                    {formatDistance(s.now.distance)} · {formatDuration(s.now.duration)}
+      {focusDay === null && withStops.length > 1 && (
+        <div className="list-group mb-3">
+          {withStops.map((d) => {
+            const s = suggestions.find((x) => x.day === d.day);
+            const chosen = d.lodgings.find((l) => l.place.contentid === endAt[d.day]);
+            const night = d.endId ? d.stops.find((x) => x.place.contentid === d.endId) : null;
+            const ready = d.pairs.length > 0 && d.pairs.every((l) => legKey(l) in routes);
+            return (
+              <button
+                type="button"
+                key={d.day}
+                className="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-2 py-2"
+                onClick={() => soloDay(d.day)}
+                aria-label={`${d.day}일차만 보기`}
+              >
+                <span className="fw-bold">
+                  <i className="bi bi-circle-fill me-1" style={{ color: dayColor(d.day) }}></i>
+                  {d.day}일차 <span className="fw-normal text-muted">· {placeCount(d)}곳</span>
+                </span>
+                {s && (
+                  <span className="text-primary small">
+                    <i className="bi bi-lightbulb me-1"></i>
+                    {formatDistance(s.saved)}
+                    {s.savedTime >= 60 && ` · ${formatDuration(s.savedTime)}`} 단축 가능
+                  </span>
+                )}
+                {!s && ready && !d.alt && (
+                  <span className="text-muted small">
+                    <i className="bi bi-check2 me-1"></i>지금 순서가 가장 짧아요
+                  </span>
+                )}
+                {!s && d.pairs.length > 0 && !ready && <span className="text-muted small">길을 찾는 중…</span>}
+                {d.hasStart && (
+                  <span className="text-muted small">
+                    <i className="bi bi-house-door me-1"></i>전날 숙소에서 출발
+                  </span>
+                )}
+                {night && (
+                  <span className="text-muted small">
+                    <i className="bi bi-moon-stars me-1"></i>
+                    {night.place.title}에서 마무리
+                  </span>
+                )}
+                {!night && d.lodgings.length > 0 && !chosen && (
+                  <span className="text-muted small">
+                    <i className="bi bi-moon-stars me-1"></i>숙소에서 마무리하기 선택 가능
+                  </span>
+                )}
+                <i className="bi bi-chevron-right ms-auto text-muted"></i>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {focusDay !== null &&
+        days
+          .filter((d) => d.day === focusDay)
+          .map((d) => {
+            const s = suggestions.find((x) => x.day === d.day);
+            const on = preview.has(d.day);
+            const chosen = d.lodgings.find((l) => l.place.contentid === endAt[d.day]);
+            // 제안이 없을 때 왜 없는지 알려 준다 (비교는 계속 하고 있다)
+            let why = "";
+            if (!s && d.pairs.length > 0) {
+              if (!d.pairs.every((l) => legKey(l) in routes)) why = "길을 찾는 중…";
+              else if (!d.alt) why = "지금 순서가 가장 짧습니다. 더 짧은 순서가 없어요.";
+              else if (sumLegs(d.legs).straight > 0 || sumLegs(d.alt.legs).straight > 0)
+                why = "길을 찾지 못한 구간이 있어 비교하지 못했습니다.";
+              else why = "더 짧은 순서가 있지만 차이가 1km 미만이라 제안하지 않습니다.";
+            }
+            const names = (stops) =>
+              stops.map((x) => (x.virtual ? `[출발] ${x.place.title}` : x.place.title)).join(" → ");
+            return (
+              <div className={`card mb-3 ${s ? "border-primary" : ""}`} key={d.day}>
+                <div className="card-body py-2">
+                  <div className="fw-bold mb-1">
+                    {s ? (
+                      <>
+                        <i className="bi bi-lightbulb me-1" style={{ color: dayColor(d.day) }}></i>
+                        {d.day}일차에 더 짧은 순서가 있어요 ({formatDistance(s.saved)}
+                        {s.savedTime >= 60 && ` · ${formatDuration(s.savedTime)}`} 단축)
+                      </>
+                    ) : (
+                      <>
+                        <i className="bi bi-circle-fill me-1" style={{ color: dayColor(d.day) }}></i>
+                        {d.day}일차
+                      </>
+                    )}
                   </div>
+                  {why && <div className="small text-muted">{why}</div>}
+                  {s && (
+                    <div className="small">
+                      <div>
+                        <span className="text-muted">지금</span> {names(s.stops)}
+                        <div className="text-muted">
+                          {formatDistance(s.now.distance)} · {formatDuration(s.now.duration)}
+                        </div>
+                      </div>
+                      <div className="mt-1">
+                        <span className="text-primary">추천</span> {names(s.alt.stops)}
+                        <div className="text-muted">
+                          {formatDistance(s.rec.distance)} · {formatDuration(s.rec.duration)}
+                          {!s.alt.exact && " (근사 결과)"}
+                        </div>
+                      </div>
+                      <div className="text-muted mt-1">
+                        {d.hasStart
+                          ? `전날 숙소(${d.stops[0].place.title})에서 출발하는 것을 기준으로 합니다.`
+                          : "첫 장소는 그대로 두고 나머지 순서만 바꿉니다."}
+                        {s.alt.lodging && ` 숙소(${s.alt.lodging.place.title})에서 마무리하는 것을 기준으로 합니다.`}{" "}
+                        미리보기만으로는 저장되지 않습니다. 저장하려면 아래 "추천 순서를 이 일정에 저장"을 누르세요.
+                      </div>
+                    </div>
+                  )}
+                  {d.lodgings.length > 0 && (
+                    <div
+                      className={`d-flex flex-wrap align-items-center gap-2 small ${s || why ? "mt-2 pt-2 border-top" : ""}`}
+                    >
+                      <label className="d-flex align-items-center gap-2 mb-0">
+                        <input
+                          type="checkbox"
+                          className="form-check-input mt-0"
+                          checked={!!chosen}
+                          onChange={() =>
+                            setEnd(d.day, chosen ? null : d.lodgings[d.lodgings.length - 1].place.contentid)
+                          }
+                          aria-label={`${d.day}일차 숙소에서 마무리하기`}
+                        />
+                        <i className="bi bi-moon-stars"></i>
+                        숙소에서 마무리하기
+                      </label>
+                      {d.lodgings.length > 1 ? (
+                        <select
+                          className="form-select form-select-sm w-auto"
+                          disabled={!chosen}
+                          value={(chosen || d.lodgings[d.lodgings.length - 1]).place.contentid}
+                          onChange={(e) => setEnd(d.day, e.target.value)}
+                          aria-label={`${d.day}일차 숙소`}
+                        >
+                          {d.lodgings.map((l) => (
+                            <option key={l.place.contentid} value={l.place.contentid}>
+                              {l.place.title}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-muted">{d.lodgings[0].place.title}</span>
+                      )}
+                      <span className="text-muted">
+                        그 숙소를 이 일차의 마지막으로 옮기고(지금 순서도 추천도), 다음 일차는 여기서 출발합니다.
+                      </span>
+                      {d.moved && (
+                        <span className="text-muted">
+                          · 담은 순서에서 숙소만 마지막으로 옮겨 보여 줍니다 (저장된 순서는 그대로).
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {(s || withStops.length > 1) && (
+                    <div className="d-flex flex-wrap gap-2 mt-2">
+                      {s && (
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${on ? "btn-outline-secondary" : "btn-primary"}`}
+                          onClick={() => togglePreview(d.day)}
+                        >
+                          {on ? "되돌리기" : "추천 순서 미리보기"}
+                        </button>
+                      )}
+                      {s && onSaveOrder && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-success"
+                          onClick={() => saveRecommended(d.day, s.alt.stops)}
+                        >
+                          <i className="bi bi-check2-circle me-1"></i>추천 순서를 이 일정에 저장
+                        </button>
+                      )}
+                      {withStops.length > 1 && (
+                        <button type="button" className="btn btn-sm btn-outline-primary" onClick={showAll}>
+                          모든 일차 보기
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <div className="mt-1">
-                  <span className="text-primary">추천</span> {names(s.alt.stops)}
-                  <div className="text-muted">
-                    {formatDistance(s.rec.distance)} · {formatDuration(s.rec.duration)}
-                    {!s.alt.exact && " (근사 결과)"}
-                  </div>
-                </div>
-                <div className="text-muted mt-1">첫 장소는 그대로 두고 나머지 순서만 바꿉니다. 저장되지는 않습니다.</div>
               </div>
-              <div className="d-flex flex-wrap gap-2 mt-2">
-                <button
-                  type="button"
-                  className={`btn btn-sm ${on ? "btn-outline-secondary" : "btn-primary"}`}
-                  onClick={() => togglePreview(s.day)}
-                >
-                  {on ? "되돌리기" : "추천 순서 미리보기"}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-primary"
-                  onClick={() => soloDay(s.day)}
-                >
-                  {shown.length === 1 && shown[0].day === s.day ? "모든 일차 보기" : `${s.day}일차만 보기`}
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })}
+            );
+          })}
       <div className="position-relative">
         <div ref={box} className="rounded border" style={{ height: "60vh" }}></div>
         {selected && (
@@ -436,7 +707,7 @@ export default function TripMap({ trip }) {
           >
             <div className="card-body p-2">
               <span className="badge me-2" style={{ background: dayColor(selected.day) }}>
-                {selected.day}일차 {selected.no}번
+                {selected.virtual ? `${selected.day}일차 출발 (전날 숙소)` : `${selected.day}일차 ${selected.no}번`}
               </span>
               <Link to={`/places/${selected.place.contentid}`}>{selected.place.title}</Link>
               <div className="small text-muted">{selected.place.addr1}</div>
@@ -452,13 +723,25 @@ export default function TripMap({ trip }) {
           좌표가 없어 지도에 표시하지 못한 장소가 {skipped}곳 있습니다.
         </p>
       )}
+      {moveError && <div className="alert alert-danger mt-3 mb-0">{moveError}</div>}
+      {moveInfo && <div className="alert alert-success mt-3 mb-0">{moveInfo}</div>}
       <div className="mt-3">
         {view
-          .filter((d) => d.stops.length > 0)
+          .filter((d) => placeCount(d) > 0 || drag) // 끌고 있는 동안에는 장소가 없는 일차도 놓을 자리로 보인다
           .map((d) => {
             const sum = summary(d);
             const found = d.legs.length - sum.straight;
             const on = !hidden.has(d.day);
+            const startOff = d.stops[0]?.virtual ? 1 : 0; // 숙소 출발점이 있으면 장소 칸은 한 칸 밀린다
+            const real = d.stops.slice(startOff); // 끌 수 있는 장소들 (보이는 순서)
+            const canDrag = !!onMove && !preview.has(d.day); // 추천 순서를 미리 보는 중에는 옮기지 않는다
+            const legText = (i) => {
+              const r = routes[legKey(d.legs[i])];
+              return r
+                ? `${formatDistance(r.distance)} · ${formatDuration(r.duration)}`
+                : `직선 ${formatDistance(d.legs[i].straight)}`;
+            };
+            const overEnd = over && over.day === d.day && over.beforeId === null;
             return (
               <section className="card mb-3" key={d.day} style={on ? undefined : { opacity: 0.55 }}>
                 <div className="card-header d-flex justify-content-between">
@@ -474,29 +757,107 @@ export default function TripMap({ trip }) {
                     {d.day}일차
                   </label>
                   <span className="small text-muted">
-                    {d.stops.length}곳
+                    {placeCount(d)}곳
                     {found > 0 &&
                       ` · 합계 ${formatDistance(sum.distance)} · ${formatDuration(sum.duration)}`}
                   </span>
                 </div>
+                {startOff === 1 && (
+                  <div className="px-3 py-2 border-bottom small">
+                    <i className="bi bi-house-door me-1" style={{ color: dayColor(d.day) }}></i>
+                    전날 숙소에서 출발: <Link to={`/places/${d.stops[0].place.contentid}`}>{d.stops[0].place.title}</Link>
+                    {d.legs.length > 0 && <div className="text-muted">첫 장소까지 {legText(0)}</div>}
+                  </div>
+                )}
                 <ol className="list-group list-group-flush list-group-numbered">
-                  {d.stops.map((s, i) => {
-                    const r = i < d.legs.length ? routes[legKey(d.legs[i])] : undefined;
+                  {real.map((s, i) => {
+                    const k = i + startOff; // 이 장소에서 다음 장소로 가는 구간 번호
+                    const overHere = over && over.day === d.day && over.beforeId === s.id;
                     return (
-                      <li className="list-group-item" key={`${s.place.contentid}`}>
-                        <Link to={`/places/${s.place.contentid}`}>{s.place.title}</Link>
-                        {i < d.legs.length && (
-                          <div className="small text-muted">
-                            다음 장소까지{" "}
-                            {r
-                              ? `${formatDistance(r.distance)} · ${formatDuration(r.duration)}`
-                              : `직선 ${formatDistance(d.legs[i].straight)}`}
+                      <li
+                        className="list-group-item d-flex align-items-start gap-2"
+                        key={`${s.place.contentid}`}
+                        draggable={canDrag}
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", String(s.id));
+                          setDrag({ id: s.id, day: d.day });
+                          setMoveError("");
+                        }}
+                        onDragEnd={() => {
+                          setDrag(null);
+                          setOver(null);
+                        }}
+                        onDragOver={(e) => {
+                          if (!drag || drag.id === s.id) return;
+                          e.preventDefault();
+                          if (!over || over.day !== d.day || over.beforeId !== s.id) {
+                            setOver({ day: d.day, beforeId: s.id });
+                          }
+                        }}
+                        onDrop={(e) => {
+                          if (!drag) return;
+                          e.preventDefault();
+                          doMove(drag.id, d.day, s.id);
+                        }}
+                        style={{
+                          borderTop: overHere ? "3px solid #0d6efd" : undefined,
+                          opacity: drag && drag.id === s.id ? 0.4 : undefined,
+                          cursor: canDrag ? "grab" : undefined,
+                        }}
+                      >
+                        <div className="ms-1 me-auto">
+                          <Link to={`/places/${s.place.contentid}`}>{s.place.title}</Link>
+                          {k < d.legs.length && (
+                            <div className="small text-muted">다음 장소까지 {legText(k)}</div>
+                          )}
+                        </div>
+                        {canDrag && (
+                          <div className="d-flex align-items-center gap-1 flex-shrink-0">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-secondary py-0 px-1"
+                              aria-label={`${s.place.title} 위로`}
+                              disabled={i === 0}
+                              onClick={() => doMove(s.id, d.day, real[i - 1].id)}
+                            >
+                              <i className="bi bi-chevron-up"></i>
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-secondary py-0 px-1"
+                              aria-label={`${s.place.title} 아래로`}
+                              disabled={i === real.length - 1}
+                              onClick={() => doMove(s.id, d.day, i + 2 < real.length ? real[i + 2].id : null)}
+                            >
+                              <i className="bi bi-chevron-down"></i>
+                            </button>
+                            <i className="bi bi-grip-vertical text-muted" aria-hidden="true"></i>
                           </div>
                         )}
                       </li>
                     );
                   })}
                 </ol>
+                {drag && (
+                  <div
+                    className="px-3 py-2 small text-center"
+                    style={{
+                      borderTop: overEnd ? "3px solid #0d6efd" : "1px dashed #adb5bd",
+                      color: overEnd ? "#0d6efd" : "#868e96",
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (!overEnd) setOver({ day: d.day, beforeId: null });
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      doMove(drag.id, d.day, null);
+                    }}
+                  >
+                    여기에 놓으면 {d.day}일차 맨 끝에 담깁니다
+                  </div>
+                )}
                 {on && sum.straight > 0 && d.legs.length > 0 && finding === 0 && (
                   <div className="card-footer small text-muted">
                     길을 찾지 못한 {sum.straight}개 구간은 직선거리입니다.

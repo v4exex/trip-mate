@@ -68,3 +68,12 @@ class TripDetail(TripOut):
 class TripPlaceIn(BaseModel):
     contentid: str
     day: int
+
+
+class TripMoveIn(BaseModel):
+    day: int  # 옮길 일차 (같은 일차여도 된다)
+    before_id: int | None  # 이 항목 바로 앞에 놓는다. None이면 그 일차의 맨 끝
+
+
+class TripOrderIn(BaseModel):
+    item_ids: list[int]  # 그 일차에서 앞에 놓을 항목들(순서대로). 나머지는 기존 순서로 그 뒤에 온다

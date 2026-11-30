@@ -93,6 +93,36 @@ export default function TripDetail() {
     );
   }
 
+  // 동선 지도에서 끌어 옮긴 결과를 서버에 저장한다. 성공하면 "", 실패하면 오류 글을 돌려준다
+  function onMove(itemId, day, beforeId) {
+    if (busy.current) return Promise.resolve("앞의 요청을 처리하는 중입니다. 잠시 뒤에 다시 해 주세요.");
+    busy.current = true;
+    return api(`/api/trips/${id}/places/${itemId}`, json("PATCH", { day, before_id: beforeId }))
+      .then((data) => {
+        setTrip(data); // 입력 중이던 폼은 건드리지 않는다
+        return "";
+      })
+      .catch((err) => err.message)
+      .finally(() => {
+        busy.current = false;
+      });
+  }
+
+  // 그 일차의 순서를 itemIds대로 저장한다 (동선 지도의 "추천 순서 저장"). 성공하면 "", 실패하면 오류 글
+  function onSaveOrder(day, itemIds) {
+    if (busy.current) return Promise.resolve("앞의 요청을 처리하는 중입니다. 잠시 뒤에 다시 해 주세요.");
+    busy.current = true;
+    return api(`/api/trips/${id}/days/${day}/order`, json("PUT", { item_ids: itemIds }))
+      .then((data) => {
+        setTrip(data);
+        return "";
+      })
+      .catch((err) => err.message)
+      .finally(() => {
+        busy.current = false;
+      });
+  }
+
   if (error) {
     return (
       <div className="container py-4">
@@ -132,7 +162,7 @@ export default function TripDetail() {
         </button>
       </div>
 
-      {view === "map" && <TripMap trip={trip} />}
+      {view === "map" && <TripMap trip={trip} onMove={onMove} onSaveOrder={onSaveOrder} />}
 
       {view === "list" && (
       <>

@@ -53,3 +53,4 @@ class TripPlace(Base):
     trip_id: Mapped[int] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"))
     contentid: Mapped[str]
     day: Mapped[int]  # 1부터. 시작일이 1일차
+    position: Mapped[int]  # 같은 일차 안의 순서. 작을수록 앞 (1부터)
