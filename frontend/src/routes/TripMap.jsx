@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api.js";
 import { distanceM, formatDistance, formatDuration, validPoint } from "../geo.js";
 import { loadKakao } from "../kakao.js";
+import { bestOrder, pathLength } from "../routeOrder.js";
 
 const GYEONGJU = { lat: 35.8562, lng: 129.2247 };
 // 일차별 색 (일차가 더 많으면 처음부터 다시 쓴다)
@@ -10,6 +11,10 @@ const DAY_COLORS = ["#0d6efd", "#dc3545", "#198754", "#fd7e14", "#6f42c1", "#d63
 const dayColor = (day) => DAY_COLORS[(day - 1) % DAY_COLORS.length];
 
 const legKey = (leg) => `${leg.from.place.contentid}>${leg.to.place.contentid}`;
+
+// 순서대로 잇는 구간들
+const makeLegs = (stops) =>
+  stops.slice(1).map((s, i) => ({ from: stops[i], to: s, straight: distanceM(stops[i], s) }));
 
 // 번호가 적힌 핀 이미지 (SVG). 번호는 숫자만 들어간다
 function numberPin(kakao, color, n) {
@@ -38,11 +43,13 @@ export default function TripMap({ trip }) {
   const [kakao, setKakao] = useState(null);
   const [error, setError] = useState("");
   const [hidden, setHidden] = useState(() => new Set()); // 지도에서 뺀 일차
+  const [preview, setPreview] = useState(() => new Set()); // 추천 순서로 미리 보는 일차
   const [selected, setSelected] = useState(null);
   const [routes, setRoutes] = useState({});
   const [finding, setFinding] = useState(0); // 요청 중인 구간 수
 
   // 일차별 코스: items는 서버가 일차 → 담은 순서로 준다. 좌표가 없는 장소는 뺀다
+  // 각 일차에는 더 짧은 순서(alt)가 있으면 함께 담는다 (직선거리로 고른 후보. 실제로 짧은지는 길을 받은 뒤 본다)
   const { days, skipped } = useMemo(() => {
     let skipped = 0;
     const days = [];
@@ -57,17 +64,60 @@ export default function TripMap({ trip }) {
         }
         stops.push({ no: stops.length + 1, place: it.place, lat, lng });
       }
-      const legs = stops.slice(1).map((s, i) => ({
-        from: stops[i],
-        to: s,
-        straight: distanceM(stops[i], s),
-      }));
-      days.push({ day, stops, legs });
+      let alt = null;
+      if (stops.length >= 3) {
+        const { order, exact } = bestOrder(stops);
+        const same = order.every((v, i) => v === i);
+        if (!same && pathLength(stops, order) < pathLength(stops, [...stops.keys()]) - 1) {
+          const altStops = order.map((v, i) => ({ ...stops[v], no: i + 1 }));
+          alt = { stops: altStops, legs: makeLegs(altStops), exact };
+        }
+      }
+      days.push({ day, stops, legs: makeLegs(stops), alt });
     }
     return { days, skipped };
   }, [trip]);
 
-  const shown = days.filter((d) => !hidden.has(d.day));
+  // 추천 순서를 미리 보는 일차는 그 순서로 바꿔 그린다 (원래 순서는 orig에 둔다)
+  const view = days.map((d) =>
+    preview.has(d.day) && d.alt ? { ...d, stops: d.alt.stops, legs: d.alt.legs, orig: d.legs } : d
+  );
+  const shown = view.filter((d) => !hidden.has(d.day));
+
+  // 원래 순서 · 추천 순서의 길을 모두 받았고 1km 이상 짧아질 때만 제안한다
+  const suggestions = days
+    .filter((d) => d.alt)
+    .map((d) => {
+      const now = sumLegs(d.legs);
+      const rec = sumLegs(d.alt.legs);
+      if (now.straight > 0 || rec.straight > 0) return null; // 아직 받는 중이거나 길을 못 구함
+      if (now.distance - rec.distance < 1000) return null;
+      return {
+        day: d.day,
+        now,
+        rec,
+        saved: now.distance - rec.distance,
+        savedTime: now.duration - rec.duration,
+        alt: d.alt,
+        stops: d.stops,
+      };
+    })
+    .filter(Boolean);
+
+  // 그 일차만 지도에 보이고(나머지는 체크 끔) 총계도 그 일차만 된다. 이미 그 일차만 보이면 모두 켠다
+  function soloDay(day) {
+    const only = shown.length === 1 && shown[0].day === day;
+    setHidden(only ? new Set() : new Set(days.map((d) => d.day).filter((x) => x !== day)));
+  }
+
+  function togglePreview(day) {
+    setPreview((prev) => {
+      const next = new Set(prev);
+      if (next.has(day)) next.delete(day);
+      else next.add(day);
+      return next;
+    });
+  }
 
   function toggleDay(day) {
     setHidden((prev) => {
@@ -81,7 +131,7 @@ export default function TripMap({ trip }) {
   // 구간마다 서버에 자동차 길을 묻는다 (받은 것 · 요청 중인 것은 건너뛴다)
   useEffect(() => {
     alive.current = true;
-    for (const leg of days.flatMap((d) => d.legs)) {
+    for (const leg of days.flatMap((d) => [...d.legs, ...(d.alt ? d.alt.legs : [])])) {
       const key = legKey(leg);
       if (key in routeCache.current || pending.current.has(key)) continue;
       pending.current.add(key);
@@ -132,6 +182,23 @@ export default function TripMap({ trip }) {
     let count = 0;
     for (const d of shown) {
       const color = dayColor(d.day);
+      // 추천 순서를 미리 보는 중이면 원래 순서의 길을 회색 점선으로 같이 보인다
+      for (const l of d.orig || []) {
+        const r = routes[legKey(l)];
+        const path = r
+          ? r.path.map(([lat, lng]) => new kakao.maps.LatLng(lat, lng))
+          : [new kakao.maps.LatLng(l.from.lat, l.from.lng), new kakao.maps.LatLng(l.to.lat, l.to.lng)];
+        const gray = new kakao.maps.Polyline({
+          path,
+          strokeWeight: 3,
+          strokeColor: "#868e96",
+          strokeOpacity: 0.7,
+          strokeStyle: "shortdash",
+        });
+        gray.setMap(map);
+        drawn.current.push(gray);
+        for (const p of path) bounds.extend(p);
+      }
       for (const l of d.legs) {
         const route = routes[legKey(l)];
         const path = route
@@ -191,17 +258,18 @@ export default function TripMap({ trip }) {
       for (const o of drawn.current) o.setMap(null);
       drawn.current = [];
     };
-  }, [kakao, trip, hidden, routes]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kakao, trip, hidden, routes, preview]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 보이는 일차가 바뀌면 열려 있던 카드는 닫는다
-  useEffect(() => setSelected(null), [hidden, trip]);
+  useEffect(() => setSelected(null), [hidden, trip, preview]);
 
   // 일차 요약: 길을 구한 구간의 거리 · 시간을 더하고, 직선인 구간 수를 센다
-  function summary(d) {
+  const summary = (d) => sumLegs(d.legs);
+  function sumLegs(legs) {
     let distance = 0;
     let duration = 0;
     let straight = 0;
-    for (const l of d.legs) {
+    for (const l of legs) {
       const r = routes[legKey(l)];
       if (r) {
         distance += r.distance;
@@ -258,6 +326,53 @@ export default function TripMap({ trip }) {
           </div>
         </div>
       )}
+      {suggestions.map((s) => {
+        const on = preview.has(s.day);
+        const names = (stops) => stops.map((x) => x.place.title).join(" → ");
+        return (
+          <div className="card border-primary mb-3" key={s.day}>
+            <div className="card-body py-2">
+              <div className="fw-bold mb-1">
+                <i className="bi bi-lightbulb me-1" style={{ color: dayColor(s.day) }}></i>
+                {s.day}일차에 더 짧은 순서가 있어요 ({formatDistance(s.saved)}
+                {s.savedTime >= 60 && ` · ${formatDuration(s.savedTime)}`} 단축)
+              </div>
+              <div className="small">
+                <div>
+                  <span className="text-muted">지금</span> {names(s.stops)}
+                  <div className="text-muted">
+                    {formatDistance(s.now.distance)} · {formatDuration(s.now.duration)}
+                  </div>
+                </div>
+                <div className="mt-1">
+                  <span className="text-primary">추천</span> {names(s.alt.stops)}
+                  <div className="text-muted">
+                    {formatDistance(s.rec.distance)} · {formatDuration(s.rec.duration)}
+                    {!s.alt.exact && " (근사 결과)"}
+                  </div>
+                </div>
+                <div className="text-muted mt-1">첫 장소는 그대로 두고 나머지 순서만 바꿉니다. 저장되지는 않습니다.</div>
+              </div>
+              <div className="d-flex flex-wrap gap-2 mt-2">
+                <button
+                  type="button"
+                  className={`btn btn-sm ${on ? "btn-outline-secondary" : "btn-primary"}`}
+                  onClick={() => togglePreview(s.day)}
+                >
+                  {on ? "되돌리기" : "추천 순서 미리보기"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-primary"
+                  onClick={() => soloDay(s.day)}
+                >
+                  {shown.length === 1 && shown[0].day === s.day ? "모든 일차 보기" : `${s.day}일차만 보기`}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })}
       <div className="position-relative">
         <div ref={box} className="rounded border" style={{ height: "60vh" }}></div>
         {selected && (
@@ -284,7 +399,7 @@ export default function TripMap({ trip }) {
         </p>
       )}
       <div className="mt-3">
-        {days
+        {view
           .filter((d) => d.stops.length > 0)
           .map((d) => {
             const sum = summary(d);
