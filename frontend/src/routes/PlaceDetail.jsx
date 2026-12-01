@@ -181,7 +181,7 @@ export default function PlaceDetail() {
         </div>
       </div>
       <div className="card mt-4">
-      <AskPlace contentid={contentid} />
+        <AskPlace contentid={contentid} />
       </div>
     </div>
   );
