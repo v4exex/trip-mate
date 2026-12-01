@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, json } from "../api.js";
 import { useFavorites } from "../favorites.jsx";
 import { typeName } from "../placeTypes.js";
+import AskPlace from "./AskPlace.jsx";
 
 function dayCount(trip) {
   const ms = new Date(trip.end_date) - new Date(trip.start_date);
@@ -178,6 +179,9 @@ export default function PlaceDetail() {
           )}
           {addError && <div className="alert alert-danger mt-3 mb-0">{addError}</div>}
         </div>
+      </div>
+      <div className="card mt-4">
+      <AskPlace contentid={contentid} />
       </div>
     </div>
   );
