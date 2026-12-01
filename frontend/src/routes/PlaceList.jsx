@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigationType, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
-import { TYPES } from "../placeTypes.js";
+import { TYPES, TYPE_COLORS } from "../placeTypes.js";
 import PlaceCard from "./PlaceCard.jsx";
 import PlaceMap from "./PlaceMap.jsx";
 
@@ -160,6 +160,49 @@ export default function PlaceList() {
           <i className="bi bi-map me-1"></i>지도
         </button>
       </div>
+      {view === "list" && (
+        <div className="d-flex flex-wrap align-items-center gap-2 small mb-3">
+          <button
+            type="button"
+            className={`btn btn-sm rounded-pill px-3 py-1 ${
+              query.type === "" ? "btn-dark" : "btn-outline-secondary"
+            }`}
+            aria-pressed={query.type === ""}
+            onClick={() => update({ type: "", page: 1 })}
+          >
+            모두 보기
+          </button>
+          {Object.entries(TYPES).map(([code, name]) => {
+            const on = query.type === code;
+            const color = TYPE_COLORS[code];
+            return (
+              <button
+                key={code}
+                type="button"
+                className="btn btn-sm rounded-pill d-inline-flex align-items-center gap-1 px-2 py-1"
+                style={
+                  on
+                    ? { background: `${color}1f`, border: `1px solid ${color}`, color: "#212529" }
+                    : { background: "#f1f3f5", border: "1px solid #dee2e6", color: "#868e96" }
+                }
+                aria-pressed={on}
+                onClick={() => update({ type: code, page: 1 })}
+              >
+                <span
+                  style={{
+                    width: 10,
+                    height: 10,
+                    borderRadius: "50%",
+                    background: on ? color : "#ced4da",
+                    display: "inline-block",
+                  }}
+                ></span>
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {error && <div className="alert alert-danger">{error}</div>}
       {view === "map" && <PlaceMap title={query.title} type={query.type} />}
       {view === "list" && searched && !error && places.length === 0 && (
