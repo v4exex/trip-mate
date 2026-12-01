@@ -77,3 +77,12 @@ class TripMoveIn(BaseModel):
 
 class TripOrderIn(BaseModel):
     item_ids: list[int]  # 그 일차에서 앞에 놓을 항목들(순서대로). 나머지는 기존 순서로 그 뒤에 온다
+
+
+class AskIn(BaseModel):
+    contentid: str
+    question: str
+
+
+class AskOut(BaseModel):
+    answer: str
