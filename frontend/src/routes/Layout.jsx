@@ -5,6 +5,7 @@ const MENUS = [
   { to: "/", label: "장소", match: (p) => p === "/" || p.startsWith("/places") },
   { to: "/trips", label: "일정", match: (p) => p.startsWith("/trips") },
   { to: "/chat", label: "채팅", match: (p) => p.startsWith("/chat") },
+  { to: "/plan", label: "AI플랜", match: (p) => p.startsWith("/plan") },
   { to: "/favorites", label: "찜", match: (p) => p.startsWith("/favorites") },
 ];
 
