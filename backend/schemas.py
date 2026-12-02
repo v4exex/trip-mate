@@ -94,3 +94,20 @@ class ChatMessage(BaseModel):
 
 class ChatIn(BaseModel):
     messages: list[ChatMessage]
+
+class PlanIn(BaseModel):
+    request: str
+
+class PlanStop(BaseModel):
+    time: str
+    title: str
+    reason: str
+    contentid: str
+
+class PlanDay(BaseModel):
+    day: int
+    stops: list[PlanStop]
+
+class PlanOut(BaseModel):
+    title: str
+    days: list[PlanDay]

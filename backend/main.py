@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from routers import directions, favorites, places, trips, ask, chat
+from routers import directions, favorites, places, trips, ask, chat, plan
 
 app = FastAPI(title="trip-mate")
 
@@ -18,3 +18,4 @@ app.include_router(trips.router)
 app.include_router(directions.router)
 app.include_router(ask.router)
 app.include_router(chat.router)
+app.include_router(plan.router)
