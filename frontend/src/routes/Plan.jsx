@@ -43,8 +43,6 @@ function Plan() {
 
         try {
             const data = await planStream(request, (keyword) => setKeywords(prev => [...prev, keyword]))
-            console.log('이봐:',data);
-            
             setPlan(data)
         } catch (err) {
             setError(err.message)
