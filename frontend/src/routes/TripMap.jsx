@@ -406,10 +406,10 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
         drawn.current.push(line);
         lines.push({ line, route });
         for (const p of path) bounds.extend(p);
-        // 구간 라벨: "1→2 · 5.1km · 10분". 어느 구간인지 번호(출발점은 집)를 함께 적는다
+        // 구간 라벨: "1→2 · 5.1km · 10분". 어느 구간인지 번호(전날 숙소에서 출발하면 "숙소")를 함께 적는다
         // 구간마다 선 위의 다른 자리에 두어 겹친 선의 라벨끼리 포개지지 않게 한다
         // (자리는 아래에서 다 모은 뒤, 이미 놓인 라벨과 멀리 떨어진 곳으로 정한다)
-        const from = l.from.virtual ? "집" : l.from.no;
+        const from = l.from.virtual ? "숙소" : l.from.no;
         const text = route
           ? `${formatDistance(route.distance)} · ${formatDuration(route.duration)}`
           : `직선 ${formatDistance(l.straight)}`;
