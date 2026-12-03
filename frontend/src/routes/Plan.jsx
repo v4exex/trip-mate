@@ -1,13 +1,37 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { json, planStream } from '../api.js'
+import { Link, useNavigate } from 'react-router-dom'
+import { api, json, planStream } from '../api.js'
+
+// 오늘 날짜를 내 컴퓨터 시간대 기준 YYYY-MM-DD로
+function today() {
+    const d = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
 
 function Plan() {
+    const navigate = useNavigate()
     const [request, setRequest] = useState('')
     const [plan, setPlan] = useState(null)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
     const [keywords, setKeywords] = useState([])
+    const [startDate, setStartDate] = useState(today())
+    const [saving, setSaving] = useState(false)
+
+    async function save(e) {
+        e.preventDefault()
+        if (saving) return
+        setSaving(true)
+        setError('')
+        try {
+            const trip = await api('/api/plan/save', json('POST', { start_date: startDate, plan }))
+            navigate(`/trips/${trip.id}`)
+        } catch (err) {
+            setError(err.message)
+            setSaving(false)
+        }
+    }
 
     async function send(e) {
         e.preventDefault()
@@ -15,9 +39,12 @@ function Plan() {
         setLoading(true)
         setPlan(null)
         setError('')
+        setKeywords([])
 
         try {
             const data = await planStream(request, (keyword) => setKeywords(prev => [...prev, keyword]))
+            console.log('이봐:',data);
+            
             setPlan(data)
         } catch (err) {
             setError(err.message)
@@ -93,6 +120,36 @@ function Plan() {
                             </ul>
                         </section>
                     ))}
+
+                    <form className="card card-body" onSubmit={save}>
+                        <div className="row g-2 align-items-end">
+                            <div className="col">
+                                <label htmlFor="plan-start" className="form-label small">시작일</label>
+                                <input
+                                    id="plan-start"
+                                    type="date"
+                                    className="form-control"
+                                    required
+                                    value={startDate}
+                                    onChange={(e) => setStartDate(e.target.value)}
+                                />
+                            </div>
+                            <div className="col-auto">
+                                <button className="btn btn-success" disabled={saving}>
+                                    {saving ? (
+                                        <>
+                                            <span className="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                                            저장 중…
+                                        </>
+                                    ) : (
+                                        <>
+                                            <i className="bi bi-calendar-plus me-1"></i>일정으로 저장
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+                    </form>
                 </>
             )}
         </div>

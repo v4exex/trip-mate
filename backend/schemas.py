@@ -111,3 +111,7 @@ class PlanDay(BaseModel):
 class PlanOut(BaseModel):
     title: str
     days: list[PlanDay]
+
+class PlanSaveIn(BaseModel):
+    start_date: date
+    plan: PlanOut

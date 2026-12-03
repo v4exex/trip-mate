@@ -1,9 +1,10 @@
-from fastapi import APIRouter
+from datetime import timedelta
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from schemas import PlanIn, PlanOut
+from schemas import PlanIn, PlanOut, PlanSaveIn, TripOut
 from deps import SessionDep, ClientDep
 from sqlalchemy import select, or_
-from models import Place
+from models import Place, Trip, TripPlace
 import json
 from routers.chat import sse
 
@@ -98,4 +99,48 @@ def plan(body: PlanIn, db: SessionDep, client: ClientDep):
         yield sse({ 'plan': response.parsed_output.model_dump() }) 
 
     return StreamingResponse(events(), media_type='text/event-stream')
+
+
+MAX_DAYS = 366
+DEFAULT_TITLE = 'AI 여행 플랜'
+
+
+@router.post('/save', response_model=TripOut, status_code=201)
+def save_plan(body: PlanSaveIn, db: SessionDep):
+    """LLM이 준 플랜을 일정으로 저장한다. LLM 출력은 믿지 않고 여기서 거른다."""
+    asked = {stop.contentid for d in body.plan.days for stop in d.stops}
+    known = set(db.scalars(select(Place.contentid).where(Place.contentid.in_(asked))))
+
+    rows = []  # (day, contentid) — 플랜 순서 그대로
+    seen = set()
+    for plan_day in body.plan.days:
+        if plan_day.day < 1 or plan_day.day > MAX_DAYS:
+            continue
+        for stop in plan_day.stops:
+            key = (plan_day.day, stop.contentid)
+            if stop.contentid not in known or key in seen:
+                continue
+            seen.add(key)
+            rows.append(key)
+
+    if not rows:
+        raise HTTPException(status_code=400, detail='저장할 장소가 없습니다.')
+
+    days = max(day for day, _ in rows)
+    title = body.plan.title.strip()[:100] or DEFAULT_TITLE
+    trip = Trip(
+        title=title,
+        start_date=body.start_date,
+        end_date=body.start_date + timedelta(days=days - 1),
+    )
+    db.add(trip)
+    db.flush()  # trip.id를 얻는다. 커밋은 아래에서 한 번만
+
+    positions = {}  # 일차마다 1부터
+    for day, contentid in rows:
+        positions[day] = positions.get(day, 0) + 1
+        db.add(TripPlace(trip_id=trip.id, contentid=contentid, day=day, position=positions[day]))
+
+    db.commit()
+    return trip
 
