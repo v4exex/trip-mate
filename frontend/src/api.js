@@ -92,6 +92,10 @@ export async function planStream(request, onKeyword) {
         if (data.plan) {
           plan = data.plan
         }
+
+        if (data.error) {
+          throw new Error(data.error)  // Plan.jsx가 빨간 알림으로 보인다
+        }
       }
     }
   }

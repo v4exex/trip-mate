@@ -1,6 +1,7 @@
 from datetime import timedelta
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
+from pydantic import ValidationError
 from schemas import PlanIn, PlanOut, PlanSaveIn, TripOut
 from deps import SessionDep, ClientDep
 from sqlalchemy import select, or_
@@ -79,14 +80,19 @@ def plan(body: PlanIn, db: SessionDep, client: ClientDep):
         total_won = 0
 
         for turn in range(10):
-            response = client.messages.parse(
-                model= 'claude-haiku-5-5',
-                max_tokens=4000,
-                messages=messages,
-                output_format=PlanOut,    
-                system=SYSTEM,
-                tools=TOOLS,    
-            )
+            try:
+                response = client.messages.parse(
+                    model= 'claude-haiku-5-5',
+                    max_tokens=8000,  # 한국어 일정 JSON은 길다. 4000에서 2박 3일이 중간에 잘렸다
+                    messages=messages,
+                    output_format=PlanOut,
+                    system=SYSTEM,
+                    tools=TOOLS,
+                )
+            except ValidationError:  # 응답 JSON이 잘렸거나 PlanOut 모양이 아님
+                print('plan', turn, '응답을 PlanOut으로 읽지 못함')
+                yield sse({ 'error': 'AI 응답을 끝까지 받지 못했습니다. 일수나 장소를 줄여 다시 요청해 주세요.' })
+                return
 
             usage = response.usage
             total_won += won(usage)
