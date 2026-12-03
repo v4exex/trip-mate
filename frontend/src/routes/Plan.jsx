@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, json } from '../api.js'
+import { json, planStream } from '../api.js'
 
 function Plan() {
     const [request, setRequest] = useState('')
     const [plan, setPlan] = useState(null)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
+    const [keywords, setKeywords] = useState([])
 
     async function send(e) {
         e.preventDefault()
@@ -16,7 +17,7 @@ function Plan() {
         setError('')
 
         try {
-            const data = await api('/api/plan', json('POST', { request: request }))
+            const data = await planStream(request, (keyword) => setKeywords(prev => [...prev, keyword]))
             setPlan(data)
         } catch (err) {
             setError(err.message)
@@ -63,9 +64,17 @@ function Plan() {
 
             {error && <div className="alert alert-danger">{error}</div>}
 
+            { loading && (
+                <div>
+                    { keywords.map((keyword,index) => {
+                        return <p key={index}>{ keyword } 찾는중...</p>        
+                    })}
+                </div>
+            )}                            
+
             {plan && (
                 <>
-                    <h2 className="h5 mb-3">{plan.title}</h2>
+                    <h2 className="h6 mb-3">{plan.title}</h2>
                     {plan.days.map((day) => (
                         <section className="card mb-3" key={day.day}>
                             <div className="card-header">{day.day}일차</div>

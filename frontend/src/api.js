@@ -56,3 +56,45 @@ export async function chatStream(messages, onText) {
     }
   }
 }
+
+export async function planStream(request, onKeyword) {
+  const res = await fetch(BASE_URL + '/api/plan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ request: request })
+  })
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let plan = null
+  
+  while (true) {
+    const { done, value } = await reader.read()
+    
+    if (done) {
+      break;
+    }
+    
+    buffer += decoder.decode(value, { stream: true })
+    const parts = buffer.split('\n\n')
+    buffer = parts.pop()
+
+    
+    for (const part of parts) {
+      if (part.startsWith('data: ')) {
+        const data = JSON.parse(part.slice(6))
+        
+        if (data.keyword) {
+          onKeyword(data.keyword)
+        }
+
+        if (data.plan) {
+          plan = data.plan
+        }
+      }
+    }
+  }
+
+  return plan
+}

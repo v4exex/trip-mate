@@ -1,9 +1,11 @@
 from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 from schemas import PlanIn, PlanOut
 from deps import SessionDep, ClientDep
 from sqlalchemy import select, or_
 from models import Place
 import json
+from routers.chat import sse
 
 router = APIRouter(prefix='/api/plan')
 
@@ -11,7 +13,7 @@ SYSTEM = '경주 여행일정을 짠다. 장소는 search_places로 찾은곳만
 
 TOOLS = [{
     'name': 'search_places',
-    'description': '경주 장소 데이터에서 키워드가 이름이나 소개글에 들어간 곳을 최대 5개 찾는다. 장소마다 contentid, 이름 주소를 돌려준다',
+    'description': '경주 장소 데이터에서 키워드가 이름이나 소개글에 들어간 곳을 최대 5개 찾는다. 장소마다 contentid, 이름 주소, 소개를 돌려준다',
     'input_schema': {
         'type': 'object',
         'properties': {
@@ -20,6 +22,11 @@ TOOLS = [{
         'required': ['keyword'],
     },
 }]
+
+# haiku 5.5 단가(입력: 0.10, 출력 0.50 / 100만토큰)
+def won(usage):
+    dollars = usage.input_tokens * 0.10 + usage.output_tokens * 0.50
+    return dollars / 1_000_000 * 1400
 
 def search_places(db, keyword):
     condition = or_(
@@ -35,7 +42,8 @@ def search_places(db, keyword):
         result = {
             'contentid': place.contentid,
             'title': place.title,
-            'addr1': place.addr1
+            'addr1': place.addr1,
+            'overview': place.overview,
         }
         results.append(result)
 
@@ -57,25 +65,37 @@ def run_tools(db, response):
 
 
 
-@router.post('', response_model=PlanOut)
+@router.post('')
 def plan(body: PlanIn, db: SessionDep, client: ClientDep):
-    messages = [{ 'role': 'user', 'content': body.request }]
+    def events():
+        messages = [{ 'role': 'user', 'content': body.request }]
+        total_won = 0
 
-    for turn in range(10):
-        response = client.messages.parse(
-            model= 'claude-haiku-5-5',
-            max_tokens=4000,
-            messages=messages,
-            output_format=PlanOut,    
-            system=SYSTEM,
-            tools=TOOLS,    
-        )
+        for turn in range(10):
+            response = client.messages.parse(
+                model= 'claude-haiku-5-5',
+                max_tokens=4000,
+                messages=messages,
+                output_format=PlanOut,    
+                system=SYSTEM,
+                tools=TOOLS,    
+            )
 
-        if response.stop_reason != 'tool_use':
-            break;
+            usage = response.usage
+            total_won += won(usage)
+            print('plan', turn, '입력', usage.input_tokens, '출력', usage.output_tokens)
 
-        messages.append({ 'role': 'assistant', 'content': response.content })
-        messages.append({ 'role': 'user', 'content': run_tools(db, response) })
+            if response.stop_reason != 'tool_use':
+                break
 
-    return response.parsed_output
+            for block in response.content:
+                if block.type == 'tool_use':
+                    yield sse({ 'keyword': block.input['keyword'] })
+
+            messages.append({ 'role': 'assistant', 'content': response.content })
+            messages.append({ 'role': 'user', 'content': run_tools(db, response) })
+
+        yield sse({ 'plan': response.parsed_output.model_dump() }) 
+
+    return StreamingResponse(events(), media_type='text/event-stream')
 

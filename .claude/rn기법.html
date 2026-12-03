@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RN존(라운드넘버존) 신매매기법 알고리즘 명세서</title>
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --secondary: #2563eb;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --red: #dc2626;
+      --blue: #1d4ed8;
+      --cyan: #0891b2;
+      --green: #16a34a;
+      --amber: #d97706;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 2rem 1rem;
+    }
+
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+
+    header {
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      color: #ffffff;
+      padding: 2.5rem 2rem;
+      border-radius: 14px;
+      margin-bottom: 2rem;
+      box-shadow: 0 10px 25px rgba(30, 58, 138, 0.15);
+    }
+
+    header h1 {
+      font-size: 1.85rem;
+      margin-bottom: 0.5rem;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      font-size: 0.98rem;
+      opacity: 0.92;
+    }
+
+    .section-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 2rem;
+      margin-bottom: 1.75rem;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+
+    h2 {
+      font-size: 1.4rem;
+      color: var(--primary);
+      border-bottom: 2px solid var(--primary);
+      padding-bottom: 0.5rem;
+      margin-bottom: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    h3 {
+      font-size: 1.12rem;
+      color: #0f172a;
+      margin: 1.5rem 0 0.75rem;
+    }
+
+    h4 {
+      font-size: 1rem;
+      color: var(--secondary);
+      margin: 1.25rem 0 0.5rem;
+    }
+
+    ul, ol {
+      padding-left: 1.4rem;
+      margin-bottom: 1rem;
+    }
+
+    li {
+      margin-bottom: 0.45rem;
+    }
+
+    code {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      padding: 0.15rem 0.4rem;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9em;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #fff;
+      margin-right: 0.35rem;
+      vertical-align: middle;
+    }
+
+    .badge-red { background-color: var(--red); }
+    .badge-blue { background-color: var(--blue); }
+    .badge-cyan { background-color: var(--cyan); }
+    .badge-green { background-color: var(--green); }
+    .badge-amber { background-color: var(--amber); }
+
+    .callout {
+      background-color: #eff6ff;
+      border-left: 4px solid var(--secondary);
+      padding: 1rem 1.25rem;
+      border-radius: 0 8px 8px 0;
+      margin: 1rem 0;
+      font-size: 0.95rem;
+    }
+
+    .callout-danger {
+      background-color: #fef2f2;
+      border-left: 4px solid var(--red);
+    }
+
+    .table-wrapper {
+      overflow-x: auto;
+      margin: 1rem 0 1.5rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.6rem 0.75rem;
+      text-align: right;
+    }
+
+    th {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    tbody tr:nth-child(even) {
+      background-color: #f8fafc;
+    }
+
+    tbody tr:hover {
+      background-color: #eff6ff;
+    }
+
+    .highlight-col {
+      font-weight: 700;
+      color: var(--primary);
+      background-color: #f0f9ff;
+    }
+
+    .timestamp-list {
+      list-style: none;
+      padding-left: 0;
+    }
+
+    .timestamp-list li {
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 0.65rem;
+      background-color: #fcfcfd;
+    }
+
+    .ts-tag {
+      display: inline-block;
+      font-family: monospace;
+      font-weight: 700;
+      background: #1e293b;
+      color: #fff;
+      padding: 0.15rem 0.5rem;
+      border-radius: 4px;
+      margin-right: 0.5rem;
+      font-size: 0.85rem;
+    }
+
+    .stock-name {
+      font-weight: 700;
+      color: var(--primary);
+      margin-right: 0.35rem;
+    }
+
+    .note {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: -0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    @media print {
+      body { background: #fff; padding: 0; }
+      .section-card { box-shadow: none; break-inside: avoid; }
+      header { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>RN존(라운드넘버존) 신매매기법 정리</h1>
+      <p>차트박사 주식 강의 시리즈(개요·이론·유의사항·실전 사례 1~3) 통합 분석 — 자동매매 및 종목 추천 AI 알고리즘용 상세 명세</p>
+    </header>
+
+    <!-- 1. 차트 세팅 및 보조지표 -->
+    <section class="section-card">
+      <h2>1. 차트 세팅 및 보조지표</h2>
+      <ul>
+        <li><strong>화면 봉 기준:</strong> <strong>일봉(Daily Candle)</strong> 차트 기준 (국내 주식, 미국 주식, 국내/미국 ETF, 코인 동일 원리 적용)</li>
+        <li><strong>이동평균선 설정값:</strong> <strong>모두 삭제</strong> (5, 10, 20, 60, 120일선 등 일체 미사용)</li>
+        <li><strong>거래량 설정값:</strong> <strong>하단 거래량 막대 지표 삭제</strong> (캔들 상단 신호 화살표로 대체)</li>
+        <li><strong>기타 보조지표 설정값 (단 2가지만 자동 수식으로 설정):</strong>
+          <ol style="margin-top: 0.5rem;">
+            <li>
+              <span class="badge badge-green">일 거래대금 신호</span> <strong>1,500억 원 이상 화살표</strong>
+              <ul>
+                <li>화면 표시: 조건 충족 일봉 캔들 상단에 <strong>연두색 역삼각형(▼)</strong> 자동 출력</li>
+                <li>기준: <strong>KRX(한국거래소) 정규장 기준</strong> 일 거래대금 <code>&gt;= 1,500억 원</code> (NXT 넥스트레이드 거래대금 제외)</li>
+              </ul>
+            </li>
+            <li>
+              <strong>RN(라운드넘버)존 수평선 21개</strong> (액면가 1,000원 미만 제외, 200만/300만 원 이상 동일 비율 확장)
+              <ul>
+                <li><span class="badge badge-red">빨간색 선 (8개)</span> <strong>대 라운드넘버</strong> (자릿수 및 주요 심리적 지지·저항 가격대):<br>
+                  <code>500</code>(제외), <code>1,000</code>, <code>5,000</code>, <code>10,000</code>, <code>50,000</code>, <code>100,000</code>, <code>500,000</code>, <code>1,000,000</code>원
+                </li>
+                <li><span class="badge badge-blue">파란색/남색 선 (3개)</span> <strong>호가 단위 5배 변경선</strong> (호가 단위가 1→5원, 10→50원, 100→500원으로 5배 점프하는 지점):<br>
+                  <code>2,000</code>, <code>20,000</code>, <code>200,000</code>원
+                </li>
+                <li><span class="badge badge-cyan">하늘색 선 (10개)</span> <strong>세력 개입 확인선</strong> (위 11개 선 대비 <strong>+50% 상승</strong> 가격대, 기관·외국인 등 강한 수급 유입 구간):<br>
+                  <code>1,500</code>, <code>3,000</code>, <code>7,500</code>, <code>15,000</code>, <code>30,000</code>, <code>75,000</code>, <code>150,000</code>, <code>300,000</code>, <code>750,000</code>, <code>1,500,000</code>원 (확장: <code>2,000,000</code>, <code>3,000,000</code>원)
+                </li>
+              </ul>
+            </li>
+          </ol>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 2. 매수(진입) 조건 -->
+    <section class="section-card">
+      <h2>2. 매수(진입) 조건</h2>
+
+      <h3>① 종목 필터링 (유니버스 선정)</h3>
+      <ul>
+        <li><strong>시가총액 기준:</strong>
+          <ul>
+            <li><strong>1순위 (기본/안전):</strong> 시가총액 <strong>10조 원 이상</strong> 대형주 (시총 상위 70~100위권) 및 거래대금 상위 ETF (KODEX/TIGER 등 약 10개 이내)</li>
+            <li><strong>2순위 (확장/트레이딩):</strong> 시가총액 <strong>3,000억 원 이상 ~ 10조 원 미만</strong> 중소형주 (비중 축소 필수)</li>
+          </ul>
+        </li>
+        <li><strong>거래대금(주도주) 기준:</strong>
+          <ul>
+            <li><strong>KRX 정규장 기준 일 거래대금 1,500억 원 이상(▼)</strong>이 상승 시점에 <strong>최소 1~2회 이상</strong> 출현 (수십 회 이상 자주 뜰수록 강한 주도주).</li>
+            <li>시총 3,000억~10조 미만 종목은 반드시 1,500억 원 조건이 선행되어야 하며, 한 번 조건이 성립된 종목은 향후 1~2년간 하락/상승 파동에서 계속 매매 가능.</li>
+          </ul>
+        </li>
+      </ul>
+
+      <h3>② 트리거 조건 (상단 RN선 터치)</h3>
+      <ul>
+        <li>주가가 상승하여 위쪽 RN 기준선(<code>RN_upper</code>)의 <strong>-4% 이내 가격(<code>RN_upper × 0.96</code> 이상)</strong>에 도달(터치 또는 돌파)해야 매수 조건 성립.</li>
+        <li>캔들 형태 무관 (양봉/음봉 무관, 장중 고가 터치 포함).</li>
+      </ul>
+
+      <h3>③ 실제 매수(진입) 타점 및 분할 매수 공식</h3>
+      <ul>
+        <li><strong>1차 매수 (RN존 진입):</strong>
+          <ul>
+            <li>트리거 성립 후 주가가 하락하여 <strong>바로 아래 단계 RN선(<code>RN_lower</code>)의 +4% 이하 가격대(<code>RN_lower × 1.04</code> 이하)</strong> 도달 시 진입.</li>
+            <li><strong>1차 매수 비중:</strong> 중소형주/일반 종목 <strong>총 자산의 5%</strong>, 시총 10조 이상 대형주 <strong>총 자산의 10%</strong>.</li>
+            <li><em>체결 팁:</em> 단기간에 가파르게 급락하는 종목은 반등이 빠르므로 +4% 이하 구간에 미리 지정가(예약) 매수 주문 배치. 완만하게 하락 시 천천히 분할 진입.</li>
+            <li><em>응용(오버슈팅):</em> 상단선을 크게 돌파(예: 15만 원 선을 넘어 16~18만 원 도달)한 경우, 하단선 +4%보다 소폭 위(예: 108,000~110,000원)에서도 유연하게 진입 가능.</li>
+          </ul>
+        </li>
+        <li><strong>2차 매수 (추가 조정 시 물타기):</strong>
+          <ul>
+            <li><strong>가격 조건:</strong> <strong>1차 매수가(또는 <code>RN_lower × 1.04</code>) 대비 -20% 하락 가격</strong> 도달 시 진입. (-5%, -10% 중간 하락 구간 추가 매수 절대 금지)</li>
+            <li><strong>시간 조건 (핵심):</strong> 1차 매수 시점으로부터 <strong>목표 보유 기간의 절반 이내</strong>에 도달해야만 실행 (2개월 기준 시 <strong>1개월 이내</strong>, 3개월 기준 시 <strong>45일 이내</strong>). 이 기간 이후 하락 시 2차 매수 미실행, 1차 물량만 기간 손절로 대응.</li>
+            <li><strong>2차 매수 비중:</strong> <strong>1차 매수 비중의 2배 (1 : 2 비율)</strong> → 1차 5% 시 2차 <strong>10%</strong> / 1차 10% 시 2차 <strong>20%</strong>.</li>
+          </ul>
+        </li>
+        <li><strong>대형주 세부 재진입 스킬:</strong> 1차 매수 후 수익 실현(익절)한 뒤, 주가가 다시 내려와 해당 RN선 대비 <strong>-20% 위치</strong>에 도달하면(다음 RN선 이전이라도) 다시 신규 1차 매수로 재진입 가능.</li>
+        <li><strong>중장기 투자(바닥 매수) 전환 조건:</strong> 시총 상위 대형주가 역사적 고점 대비 <strong>-75% ~ -85% 하락</strong>한 상태에서 RN선에 닿을 때, 또는 바닥권 1차 상승 초입(50~150% 상승 수준)에서 첫 RN존 조정을 받을 때 중장기 포지션 가능.</li>
+      </ul>
+
+      <h4>[국내 RN존 조건 성립 및 1·2차 매수 기준 가격표]</h4>
+      <p class="note">※ 단위: 원 / 액면가 이하 500원, 750원 제외</p>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>상단 기준선 (RN_upper)</th>
+              <th>조건 성립가 (-4%)</th>
+              <th>하단 매수선 (RN_lower)</th>
+              <th>1차 매수 기준가 (+4%)</th>
+              <th>2차 매수 기준가 (+4% 대비 -20%)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>1,500</td><td>1,440</td><td class="highlight-col">1,000</td><td>1,040</td><td>830</td></tr>
+            <tr><td>2,000</td><td>1,920</td><td class="highlight-col">1,500</td><td>1,560</td><td>1,250</td></tr>
+            <tr><td>3,000</td><td>2,880</td><td class="highlight-col">2,000</td><td>2,080</td><td>1,660 (영상표기: 1,600)</td></tr>
+            <tr><td>5,000</td><td>4,800</td><td class="highlight-col">3,000</td><td>3,120</td><td>2,500</td></tr>
+            <tr><td>7,500</td><td>7,200</td><td class="highlight-col">5,000</td><td>5,200</td><td>4,160</td></tr>
+            <tr><td>10,000</td><td>9,600</td><td class="highlight-col">7,500</td><td>7,800</td><td>6,240</td></tr>
+            <tr><td>15,000</td><td>14,400</td><td class="highlight-col">10,000</td><td>10,400</td><td>8,320</td></tr>
+            <tr><td>20,000</td><td>19,200</td><td class="highlight-col">15,000</td><td>15,600</td><td>12,480</td></tr>
+            <tr><td>30,000</td><td>28,800</td><td class="highlight-col">20,000</td><td>20,800</td><td>16,640</td></tr>
+            <tr><td>50,000</td><td>48,000</td><td class="highlight-col">30,000</td><td>31,200</td><td>24,960</td></tr>
+            <tr><td>75,000</td><td>72,000</td><td class="highlight-col">50,000</td><td>52,000</td><td>41,600</td></tr>
+            <tr><td>100,000</td><td>96,000</td><td class="highlight-col">75,000</td><td>78,000</td><td>62,400</td></tr>
+            <tr><td>150,000</td><td>144,000</td><td class="highlight-col">100,000</td><td>104,000</td><td>83,200</td></tr>
+            <tr><td>200,000</td><td>192,000</td><td class="highlight-col">150,000</td><td>156,000</td><td>124,800</td></tr>
+            <tr><td>300,000</td><td>288,000</td><td class="highlight-col">200,000</td><td>208,000</td><td>166,400</td></tr>
+            <tr><td>500,000</td><td>480,000</td><td class="highlight-col">300,000</td><td>312,000</td><td>249,600</td></tr>
+            <tr><td>750,000</td><td>720,000</td><td class="highlight-col">500,000</td><td>520,000</td><td>416,000</td></tr>
+            <tr><td>1,000,000</td><td>960,000</td><td class="highlight-col">750,000</td><td>780,000</td><td>624,000</td></tr>
+            <tr><td>1,500,000</td><td>1,440,000</td><td class="highlight-col">1,000,000</td><td>1,040,000</td><td>832,000</td></tr>
+            <tr><td>2,000,000</td><td>1,920,000</td><td class="highlight-col">1,500,000</td><td>1,560,000</td><td>1,248,000</td></tr>
+            <tr><td>3,000,000</td><td>2,880,000</td><td class="highlight-col">2,000,000</td><td>2,080,000</td><td>1,664,000</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>④ 진입 금지 / 필터링 조건 (예외 상황)</h3>
+      <div class="callout callout-danger">
+        <ul style="margin-bottom: 0;">
+          <li><strong>상단선 미터치 시 패스:</strong> 주가가 <code>RN_upper</code>의 -4% 이내에 도달하지 못하고 꺾이면, 해당 하단선 매수는 <strong>취소(SKIP)</strong> 하고 한 단계 더 아래의 RN선에서 매수 대기.</li>
+          <li><strong>동일 테마 2종목 이상 동시 매수 금지:</strong> 같은 섹터/테마 내 여러 종목이 동시 진입 조건을 만족할 경우, 동반 하락 리스크 방지를 위해 반드시 <strong>시가총액 최상위 대장주 1종목만 매수</strong>.</li>
+          <li><strong>대형 악재 시 한 템포 지연 (필수 뉴스 필터링):</strong> 매수 전 뉴스 확인 시 <strong>유동성 위기, 유상증자, 실적 악화/부진(가이던스 하향), MSCI 편출</strong> 등 대형 악재가 존재하면 원래 매수할 RN선을 건너뛰고 <strong>다음(한 단계 아래) RN선에서 매수</strong>.</li>
+          <li><strong>일시적/기한부 테마주 금지:</strong> 대선/선거 등 특정 날짜가 지나면 재료가 소멸하는 정치 테마주 등 본질 가치가 없는 종목은 매매 금지.</li>
+          <li><strong>고점 추격·신고가 돌파 매수 금지 / 고점 중장기 금지:</strong> 이미 바닥 대비 5배~20배 급등하여 언론에 호재가 도배되는 종목은 중장기 보유 절대 금지 (짧은 스윙 트레이딩으로만 접근).</li>
+          <li><strong>1,000원 이하 동전주 제외</strong> 및 <strong>미수·신용·몰빵 투자 절대 금지</strong>.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 3. 매도(익절·손절) 조건 -->
+    <section class="section-card">
+      <h2>3. 매도(익절·손절) 조건</h2>
+
+      <h3>① 익절 기준 (목표가, 분할 매도 등)</h3>
+      <ul>
+        <li><strong>공식 기본 익절:</strong> <strong>평단가 대비 +7% ~ +20% 상승 시 분할 매도</strong> (투자자 성향에 맞춰 10% 또는 20% 구간에서 수익 확정).</li>
+        <li><strong>하락 추세 내 반등 익절:</strong> 고점에서 하락하는 파동 중 RN존 매수 시 기본 +7% ~ +20% 수익 실현 (단기 급락 후 기술적 반등이 강할 경우 최대 +30% ~ +50%까지 가능하나 보수적 분할 매도 권장).</li>
+        <li><strong>중기 보유 전환:</strong> 바닥권 1차 상승 초입이거나 역사적 고점 대비 -75%~-85% 하락 후 반등하는 주도 테마/대형주에 한해 중기 보유(3개월~1년 이상)로 수익 극대화 가능.</li>
+        <li><strong>본절 보호 규칙 (트레일링 방어):</strong> 목표 수익률(+7~20%)에 도달했으나 중기 보유를 노리고 미매도한 상태에서 주가가 다시 꺾여 <strong>본인의 매수가를 하향 이탈하려 할 경우, 보유 기간과 무관하게 즉시 본절/약익절로 정리</strong>.</li>
+      </ul>
+
+      <h3>② 손절 기준 (이탈 가격, 비율 등)</h3>
+      <div class="callout">
+        <ul style="margin-bottom: 0;">
+          <li><strong>가격 손절(Stop-loss %) 없음:</strong> 종목 선정 및 진입 조건이 부합하면 단순 가격 하락(-5%, -10% 등)에는 손절하지 않고 버팀 (-20% 시 2차 매수로 평단가 방어).</li>
+          <li><strong>기간 손절 (Time-cut 원칙):</strong> <strong>최대 보유 기간 2~3개월</strong> (기본 스윙 기준). 매수 후 2~3개월 이내에 목표 수익에 도달하지 못하고 횡보하거나 하락 상태에 머물 경우, 약익절이든 약손절(통상 1:2 분할매수 적용 시 -7% ~ -10% 이내)이든 <strong>기계적으로 전량 매도 정리</strong>.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 4. 화면 차트 예시별 타임스탬프 정리 -->
+    <section class="section-card">
+      <h2>4. 화면 차트 예시별 타임스탬프 정리</h2>
+      <p class="note">※ 영상 1은 영상 2의 실전 파트 일부와 이수페타시스 사례로 구성되어 있으며, 영상 2는 이론+유의사례, 영상 3은 실전투자 사례 1~3편입니다.</p>
+
+      <h3>[영상 1] RN기법 개요 및 실전 예시</h3>
+      <ul class="timestamp-list">
+        <li><span class="ts-tag">01:05</span><span class="stock-name">SK하이닉스 (2024.01~2025.02)</span> / 일봉, 200,000원(남색선)·150,000원(하늘색선), 상단 연두색 화살표(▼) 다수 출현 / 20만 원 터치 후 2024년 8월·9월·12월 세 차례 모두 15만 원 부근에서 정확히 반등 성공. 화살표 다수 출현 = 주도주 증명.</li>
+        <li><span class="ts-tag">03:46</span><span class="stock-name">SK하이닉스 장기 흐름</span> / 15만 원→60만 원 4배 상승 차트 / 역사적 바닥권(15만 원 RN존)에서 사야 중장기 보유가 가능하며, 60만 원 고점 구간 추격 매수 금지 강조.</li>
+        <li><span class="ts-tag">05:16</span><span class="stock-name">삼성전자 (2024.11 전후)</span> / 100,000원(빨간선)·75,000원(하늘색선)·50,000원(빨간선) / 75,000원 터치 후 2024년 11월 50,000원 선 도달 시 단기 20% 반등 및 추후 10만 원 돌파. 10만 원 터치 이후 차기 매수 타점은 75,000~78,000원 제시.</li>
+        <li><span class="ts-tag">06:12</span><span class="stock-name">에코프로비엠 (2023~2025)</span> / 58만 원 고점→10만 원(-80% 폭락) 차트 / 하락장에서도 50만→30만(15% 반등), 30만→20만(50% 반등), 20만→15만(반등), 15만→10만(반등) 등 각 RN존마다 수익 구간 출현. 단, 중간 20만 원 터치 실패 구간은 패스하고 아래선 진입.</li>
+        <li><span class="ts-tag">10:46</span><span class="stock-name">두산에너빌리티 (2024~2025)</span> / 3만→2만, 7.5만(-4% 근접)→5만, 10만(-4% 근접)→7.5만 / 상승 추세 중에도 4% 이내 상단 터치 후 아래선 매수 시 매번 12%~40% 수익 발생.</li>
+        <li><span class="ts-tag">12:16</span><span class="stock-name">한화에어로스페이스 (방산주)</span> / 50만→75만→100만 상승 차트 / 75만 터치 후 50만 안 오면 패스, 100만 터치 후 75만~80만 구간 두 차례 매수 타점 제공.</li>
+        <li><span class="ts-tag">13:07</span><span class="stock-name">이수페타시스</span> / 50,000원(빨간선)·30,000원(하늘색선)·20,000원(파란선) / 5만 원 터치→3만 원 매수 성공 후, 다음 반등에서 5만 원 선 터치에 실패했으므로 3만 원 매수는 패스하고 바로 아래선인 2만 원에서 매수.</li>
+      </ul>
+
+      <h3>[영상 2] PART 1 이론, 가격표, 유의사항 및 실패·유의 사례</h3>
+      <ul class="timestamp-list">
+        <li><span class="ts-tag">02:48</span><span class="stock-name">현대차 (종목 선정 조건 설명)</span> / 시총 10조 이상, 1,500억 화살표(▼) 매일 출현 / 상단선 터치 후 20만 원 부근 매수 → 단기 15% 상승 및 횡보 후 30만 원까지 상승.</li>
+        <li><span class="ts-tag">04:54</span><span class="stock-name">국내 RN선 조건 해당 가격표 (-4%)</span> / 1,000원~3,000,000원 기준가 및 -4% 조건 성립가 전체 표 제시.</li>
+        <li><span class="ts-tag">07:36</span><span class="stock-name">21개 RN선 구조 및 호가 단위 표 (09:40)</span> / 대 라운드넘버(빨강), 호가 5배 변경선(파랑), +50% 상승선(하늘)의 수리적·수급적 의미 설명.</li>
+        <li><span class="ts-tag">11:04</span><span class="stock-name">매수/매도 공식 및 매수 기준 가격표 (14:27)</span> / 1차 5%(대형주 10%), -20% 하락 시 2차 2배수(10%/20%) 분할 매수 표 및 평단가 +7~20% 익절, 2~3개월 기간 손절 규칙.</li>
+        <li><span class="ts-tag">15:47</span><span class="stock-name">매매 4대 유의사항</span> / 동일 테마 중복 매수 금지, 가격 손절 없음(기간 손절만 존재), 시총 상위주 우선, 유증·실적악화 시 다음 RN선 대기.</li>
+        <li><span class="ts-tag">33:43</span><span class="stock-name">한화에어로스페이스 (2023~2024 초입)</span> / 15만 원(하늘선) 터치 후 10만 원(빨간선) 부근 진입 / 바닥권에서 사야 폴란드 8조 수주 등 10배 대세 상승을 버틸 수 있음(고점 매수 시 -33% 하락에 손절 유발).</li>
+        <li><span class="ts-tag">34:54</span><span class="stock-name">JYP Ent (유의사례 1: 기간 손절)</span> / 시총 2~3조, 2023.04~2024.11 / 10만 원 선 1차 상승(15% 수익) 성공. 그러나 다음 75,000원 선 매수 후 3개월 동안 상승 미미 → 기간 손절(-10% 이내 정리). 이후 다음 선인 5만 원에서 15%~50% 반등 성공. (2차 매수는 보유기간 절반인 1개월/45일 이내에만 실행 강조).</li>
+        <li><span class="ts-tag">36:51</span><span class="stock-name">코스모신소재 (유의사례 2: 실적 부진 악재)</span> / 시총 5조 전후, 2024.02~2025.08 / 15만 원·10만 원 구간 반등 성공 후, MSCI 편출 및 <strong>실적 부진 악재</strong> 발생 구간에서는 3개월간 무반등으로 기간 손절(-7~10% 이내). 악재 확인 시 한 템포 늦춰 다음 RN선(3만 원)에서 매수 시 2개월 만에 5만 원(+50% 이상) 반등.</li>
+        <li><span class="ts-tag">38:00</span><span class="stock-name">동신건설 (유의사례 3: 정치 테마주 재료 소멸)</span> / 시총 3천억, 2024.08~2025.09 / 대선 전에는 5만 원 선에서 1·2차 반등이 나왔으나, 6월 대선 종료 후 재료 소멸로 하단 RN선에서 반등 전무. 기한부 정치 테마주 진입 금지 강조.</li>
+      </ul>
+
+      <h3>[영상 3] RN존 실전 투자 사례 1~3 (제5강~제7강)</h3>
+      <ul class="timestamp-list">
+        <li><span class="ts-tag">00:34</span><span class="stock-name">삼성전자 (2007.01~2009.06 금융위기)</span> / 15,000원 터치 → 10,000원 1차 매수(11,500원 +12% 반등) → 서브프라임 폭락 시 -20%인 8,000원(8,060원 저점) 2차 매수 후 5일 만에 급등. 극단적 폭락장에서도 시총 상위주는 반등.</li>
+        <li><span class="ts-tag">02:34</span><span class="stock-name">삼성전자 (2022~2025)</span> / 75,000원 조건 해당 후 50,000원 RN선에서 2022년, 2024년 두 차례 모두 정확히 바닥 반등.</li>
+        <li><span class="ts-tag">03:34</span><span class="stock-name">두산에너빌리티 (2020.05~2022.12)</span> / 5,000원→30,000원 변동 구간 / 1,500억 화살표 다수 출현, 총 5차례 RN존 진입 기회 모두 반등 성공(바로 반등 또는 1~2개월 내 1·2차 반등).</li>
+        <li><span class="ts-tag">06:42</span><span class="stock-name">두산에너빌리티 (2023.04~2025.05)</span> / 시총 10~25조 / <strong>급락 시 급반등(미리 예약매수 필수), 완만 하락 시 완만 반등</strong>의 패턴 차이 설명.</li>
+        <li><span class="ts-tag">08:52</span><span class="stock-name">두산에너빌리티 (2024.11~2025.08)</span> / 신고가 돌파 매수의 위험성(횡보 및 -10~20% 조정 시 손절 유발)과 RN존 매수(3만→2만, 7.22만→5만 대기)의 안전성 대조.</li>
+        <li><span class="ts-tag">10:17</span><span class="stock-name">SK스퀘어 (2024.06~2025.11)</span> / 시총 10조 이상 박스권(75,000원~100,000원) / 10만 원(-4%, 96,000원) 터치 때마다 75,000~78,000원에서 3연속 1차 상승 성공. 이후 20만→15만(1·2차)→30만 돌파, 차기 타점은 20만 원 대기.</li>
+        <li><span class="ts-tag">13:24</span><span class="stock-name">카카오 (2021.06~2022.11 장기 하락장)</span> / 17만 원→5만 원 미만 폭락 차트 / 15만 원 조건 성립 후 장기 하락장에서도 10만(1·2차), 7.5만(1차 10% 반등 후 3개월 기간정리), 5만(1개월 만에 6만 원 +20%) 구간마다 수익 발생.</li>
+        <li><span class="ts-tag">14:50</span><span class="stock-name">삼성SDI (2011~2025.04)</span> / 2011~2022년 상승·횡보기 및 2023~2025년 하락기 모두 RN존 반등 성공. 특히 <strong>대형주 고점 대비 -75%~-85% 하락 구간</strong>이 중장기 매수 바닥 타점임을 강조.</li>
+        <li><span class="ts-tag">17:01</span><span class="stock-name">SK하이닉스 (2018~2023.02)</span> / 코로나 팬데믹 포함 전 구간 RN존 반등 성공. 1차 수익 후 해당 RN선 대비 -20% 하락 시 재진입하는 <strong>대형주 세부 스킬</strong> 예시.</li>
+        <li><span class="ts-tag">18:40</span><span class="stock-name">LG화학 (2021~2025.03)</span> / 100만 원→20만 원(-80% 폭락) / 하락 구간 75만, 50만, 30만, 20만 모든 RN존 반등 성공. -80% 하락한 20만 원 바닥권에서 40만 원까지 2배 반등(중장기 바닥 매수 원리 증명).</li>
+        <li><span class="ts-tag">20:08</span><span class="stock-name">LG씨엔에스 (2025.05~07)</span> / 시총 6조, 10만 원 터치→7.5만 원 이틀 만에 +10% 이상 상승 / 목표 수익 도달 후 미매도 시 <strong>매수가 재이탈 전 본절/익절 청산 규칙</strong> 설명.</li>
+        <li><span class="ts-tag">21:27</span><span class="stock-name">한전기술 (2021~2025)</span> / 시총 2~3조 중형주 / 수차례 RN존 반등 성공 및 10만→12만 원 오버슈팅 돌파 시 하단선(7.5만)보다 약간 위(8만 원 초반)에서 매수하는 응용 스킬 소개.</li>
+        <li><span class="ts-tag">22:34</span><span class="stock-name">알테오젠 (2019.11~2020.04)</span> / 당시 시총 1조 중형주 / 1,500억 화살표 1~2회만 출현해도 성립. 3만→2만(1차)→1.6만(2차) 당일 급등락 시에도 1·2차 분할 대응으로 수익 실현.</li>
+        <li><span class="ts-tag">23:05</span><span class="stock-name">CJ (2013~2025)</span> / 시총 3~5조, 거래대금 적은 안정적 우량주 / 12년간 10여 차례 기회 예외 없이 반등 성공.</li>
+        <li><span class="ts-tag">23:40</span><span class="stock-name">삼양식품 (2024.05~2025.08)</span> / 시총 10조 전후 음식료 대장주 / 75만→50만(+15% 이상), 100만→75만(당일 즉시 반등) 성공.</li>
+        <li><span class="ts-tag">24:07</span><span class="stock-name">휴젤 (2016~2023)</span> / 시총 2조 중형주 / 대형 악재·유동성 문제만 없다면 수년간 박스권·파동에서 반복 수익.</li>
+        <li><span class="ts-tag">24:18</span><span class="stock-name">엘앤에프 (2023.02~2025.08)</span> / 2차전지 테마, -85% 폭락 / 같은 테마(에코프로비엠)라도 매수 타이밍이 다르게 발생하며, 하락 구간 내 모든 1·2차 RN존 반등 및 -85% 바닥(5만→10만) 대반등 확인.</li>
+        <li><span class="ts-tag">25:05</span><span class="stock-name">뷰노 (2023.06~2025.08)</span> / 시총 7~8천억 소형주, 단기 5~8배 급등주 / 6.9만 원 고점(7.5만 미달)이므로 5만 원 선 터치를 기준으로 3만 원(1·2차 30~50% 반등) 진입. 한 번 1,500억 조건이 성립되면 하락 추세 중 1~2년간 지속적으로 하단 RN존(2만 원 등)에서 반복 수익 가능.</li>
+      </ul>
+    </section>
+  </div>
+</body>
+</html>
