@@ -9,7 +9,7 @@ export function loadKakao() {
   }
   loading = new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = `//dapi.kakao.com/v2/maps/sdk.js?appkey=${key}&autoload=false&libraries=clusterer`;
+    script.src = `//dapi.kakao.com/v2/maps/sdk.js?appkey=${key}&autoload=false&libraries=clusterer,services`; // services: 집 주소 → 좌표 (동선 지도)
     script.onload = () => window.kakao.maps.load(() => resolve(window.kakao));
     script.onerror = () => {
       loading = null; // 다음에 다시 시도할 수 있게 한다

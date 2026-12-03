@@ -65,15 +65,27 @@ def build_route(data: dict) -> RouteOut:
         raise HTTPException(status_code=404, detail="경로를 찾을 수 없습니다.")
 
 
+def locate(db: Session, value: str) -> tuple[float, float]:
+    """(경도, 위도). 쉼표가 있으면 "경도,위도" 좌표로, 없으면 장소 id로 본다."""
+    if "," in value:  # 장소가 아닌 점 (동선 지도의 집)
+        try:
+            lng, lat = (float(v) for v in value.split(","))  # 두 개가 아니면 ValueError
+        except ValueError:
+            lng = lat = 0.0
+        if not (124 <= lng <= 132 and 33 <= lat <= 39):  # nan도 여기서 걸린다
+            raise HTTPException(status_code=400, detail="좌표가 올바르지 않습니다.")
+        return lng, lat
+    place = db.get(Place, value)
+    if place is None:
+        raise HTTPException(status_code=404, detail="장소를 찾을 수 없습니다.")
+    return point(place)
+
+
 @router.get("", response_model=RouteOut)
 def get_directions(origin: str, destination: str, db: Session = Depends(get_db)):
     if origin == destination:
         raise HTTPException(status_code=400, detail="출발지와 도착지가 같습니다.")
-    start = db.get(Place, origin)
-    end = db.get(Place, destination)
-    if start is None or end is None:
-        raise HTTPException(status_code=404, detail="장소를 찾을 수 없습니다.")
-    start_point, end_point = point(start), point(end)
+    start_point, end_point = locate(db, origin), locate(db, destination)
     if not settings.KAKAO_REST_KEY:
         raise HTTPException(status_code=503, detail="길찾기 키가 설정되어 있지 않습니다.")
 

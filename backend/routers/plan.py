@@ -11,8 +11,8 @@ from routers.chat import sse
 router = APIRouter(prefix='/api/plan')
 
 SYSTEM = '''
-경주 여행일정을 짠다. 장소는 search_places로 찾은곳만 쓰고, 찾은 contentid는 그대로 사용한다.
-N박N+1일인 경우 마지막날을 제외하고 마지막 일정에 숙소까지 일정에 넣어준다.
+경주 여행일정을 짠다. 장소는 search_places로 찾은곳만 쓰고, 찾은 contentid는1 그대로 사용한다.
+N박N+1일인 경우 마지막날을 제외하고 마지막 일정에 숙소까지 일정에 넣어준다.1
 '''
 
 TOOLS = [{

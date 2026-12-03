@@ -169,3 +169,34 @@ def test_응답에_키가_없다(monkeypatch):
     assert SECRET not in get().text
     monkeypatch.setattr(settings, 'KAKAO_REST_KEY', '')
     assert SECRET not in get().text
+
+
+HOME = '129.2247,35.8562'  # 장소가 아닌 점 (경도,위도)
+
+
+# 13. 좌표로 주면 그대로 카카오에 넘긴다. 장소 id와 섞어도 된다
+def test_좌표를_주면_그_좌표로_부른다(monkeypatch):
+    calls = fake_kakao(monkeypatch)
+    res = get(BULGUKSA, HOME)
+    assert res.status_code == 200
+    assert calls[0][1] == (129.2247, 35.8562)
+    assert get(HOME, '129.3,35.8').status_code == 200
+    assert calls[1] == ((129.2247, 35.8562), (129.3, 35.8))
+
+
+# 14. 좌표 모양이 틀리거나 한국 밖
+def test_잘못된_좌표는_400(monkeypatch):
+    calls = fake_kakao(monkeypatch)
+    for bad in ('abc,def', '1,2,3', '0,0', 'nan,nan', '35.8562,129.2247'):
+        res = get(BULGUKSA, bad)
+        assert res.status_code == 400, bad
+        assert res.json() == {'detail': '좌표가 올바르지 않습니다.'}
+    assert calls == []
+
+
+# 15. 같은 좌표 구간은 저장해 둔다
+def test_같은_좌표_구간은_한_번만_부른다(monkeypatch):
+    calls = fake_kakao(monkeypatch)
+    assert get(BULGUKSA, HOME).status_code == 200
+    assert get(BULGUKSA, HOME).status_code == 200
+    assert len(calls) == 1
