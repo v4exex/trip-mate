@@ -11,13 +11,14 @@ from routers.chat import sse
 router = APIRouter(prefix='/api/plan')
 
 SYSTEM = '''
-경주 여행일정을 짠다. 장소는 search_places로 찾은곳만 쓰고, 찾은 contentid는1 그대로 사용한다.
-N박N+1일인 경우 마지막날을 제외하고 마지막 일정에 숙소까지 일정에 넣어준다.1
+경주 여행일정을 짠다. 장소는 search_places로 찾은곳만 쓰고, 찾은 contentid는 그대로 사용한다.
+N박N+1일인 경우 마지막날을 제외하고 마지막 일정에 숙소까지 일정에 넣어준다.
+장소마다 받은 좌표(mapx 경도, mapy 위도)를 보고 가까운 장소끼리 같은 날에 묶고, 하루 안에서는 왔다 갔다 하지 않는 순서로 짠다.
 '''
 
 TOOLS = [{
     'name': 'search_places',
-    'description': '경주 장소 데이터에서 키워드가 이름이나 소개글에 들어간 곳을 최대 5개 찾는다. 장소마다 contentid, 이름 주소, 소개를 돌려준다',
+    'description': '경주 장소 데이터에서 키워드가 이름이나 소개글에 들어간 곳을 최대 5개 찾는다. 장소마다 contentid, 이름, 주소, 좌표(mapx 경도, mapy 위도), 소개를 돌려준다',
     'input_schema': {
         'type': 'object',
         'properties': {
@@ -47,6 +48,8 @@ def search_places(db, keyword):
             'contentid': place.contentid,
             'title': place.title,
             'addr1': place.addr1,
+            'mapx': place.mapx,  # 경도 — 가까운 곳끼리 같은 날에 묶는 데 쓴다
+            'mapy': place.mapy,  # 위도
             'overview': place.overview,
         }
         results.append(result)
