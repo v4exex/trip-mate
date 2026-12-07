@@ -11,6 +11,7 @@ import TripDetail from "./routes/TripDetail.jsx"
 import TripList from "./routes/TripList.jsx"
 import Chat from "./routes/Chat.jsx"
 import Plan from "./routes/Plan.jsx"
+import Search from "./routes/Search.jsx"
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
@@ -24,6 +25,7 @@ createRoot(document.getElementById("root")).render(
           <Route path="/favorites" element={<Favorites />} />
           <Route path="/chat" element={<Chat />} />
           <Route path="/plan" element={<Plan />} />
+          <Route path="/search" element={<Search />} />
         </Route>
       </Routes>
     </BrowserRouter>
