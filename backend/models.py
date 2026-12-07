@@ -5,6 +5,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
 
+from pgvector.sqlalchemy import VECTOR
+
 
 class Place(Base):
     """places.json의 컬럼 그대로. 값도 TourAPI가 준 문자열 그대로 둔다."""
@@ -21,6 +23,7 @@ class Place(Base):
     mapy: Mapped[str]
     modifiedtime: Mapped[str]
     overview: Mapped[str]
+    embedding: Mapped[list[float] | None] = mapped_column(VECTOR(1024))
 
 
 # 아래 표들의 contentid는 places와 외래키로 묶지 않는다.
