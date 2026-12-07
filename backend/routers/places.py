@@ -48,10 +48,7 @@ def similar_places(
     result = voyage.embed([q], model='voyage-4-lite', input_type='query')
     query_vector = result.embeddings[0]
 
-    stmt = select(Place).order_by(Place.embedding.cosine_distance(query_vector)).limit(5)
-    print(stmt)
-    
-    return db.scalars(stmt).all()
+    return db.scalars(select(Place).order_by(Place.embedding.cosine_distance(query_vector)).limit(5)).all()
 
 @router.get("/{contentid}", response_model=PlaceDetail)
 def get_place(contentid: str, db: Session = Depends(get_db)):
