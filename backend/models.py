@@ -1,6 +1,6 @@
 import datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, UniqueConstraint, func
+from sqlalchemy import Date, DateTime, ForeignKey, UniqueConstraint, func, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
@@ -57,3 +57,14 @@ class TripPlace(Base):
     contentid: Mapped[str]
     day: Mapped[int]  # 1부터. 시작일이 1일차
     position: Mapped[int]  # 같은 일차 안의 순서. 작을수록 앞 (1부터)
+
+
+class Document(Base):
+    """검색할때 근거로 쓸 글"""
+    
+    __tablename__ = "document"
+
+    id: Mapped[str] = mapped_column(String(50), primary_key=True)
+    source: Mapped[str] = mapped_column(String(20))
+    title: Mapped[str] = mapped_column(String(100))
+    text: Mapped[str] = mapped_column(Text)
