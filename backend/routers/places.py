@@ -2,24 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from deps import get_db
-from models import Favorite, Place
+from deps import get_db, VoyageDep
+from models import Favorite, Place 
 from schemas import PlaceDetail, PlaceOut, PlacePage
 
 router = APIRouter(prefix="/api/places", tags=["places"])
 
 PAGE_SIZE = 20
-
-
-@router.get("/{contentid}", response_model=PlaceDetail)
-def get_place(contentid: str, db: Session = Depends(get_db)):
-    place = db.get(Place, contentid)
-    if place is None:
-        raise HTTPException(status_code=404, detail="장소를 찾을 수 없습니다.")
-    favorited = db.get(Favorite, contentid) is not None
-    fields = {name: getattr(place, name) for name in PlaceOut.model_fields}
-    return PlaceDetail(**fields, favorited=favorited)
-
 
 @router.get("", response_model=PlacePage)
 def list_places(
@@ -48,3 +37,29 @@ def list_places(
         stmt.order_by(Place.contentid).offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE)
     ).all()
     return {"total": total, "page": page, "page_size": PAGE_SIZE, "items": items}
+
+
+@router.get('/similar', response_model=list[PlaceOut])
+def similar_places(
+    q: str,
+    voyage: VoyageDep,
+    db: Session = Depends(get_db),
+):
+    result = voyage.embed([q], model='voyage-4-lite', input_type='query')
+    query_vector = result.embeddings[0]
+
+    stmt = select(Place).order_by(Place.embedding.cosine_distance(query_vector)).limit(5)
+    print(stmt)
+    
+    return db.scalars(stmt).all()
+
+@router.get("/{contentid}", response_model=PlaceDetail)
+def get_place(contentid: str, db: Session = Depends(get_db)):
+    place = db.get(Place, contentid)
+    if place is None:
+        raise HTTPException(status_code=404, detail="장소를 찾을 수 없습니다.")
+    favorited = db.get(Favorite, contentid) is not None
+    fields = {name: getattr(place, name) for name in PlaceOut.model_fields}
+    return PlaceDetail(**fields, favorited=favorited)
+
+
