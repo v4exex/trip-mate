@@ -92,6 +92,16 @@
 - `pyproject.toml`의 `langchain-postgres`, `langchain-voyageai`는 쓰이지 않을 가능성이 큼 → 나중에 정리 여부 결정
 - TourAPI 호출은 `collect_intro.py`가 이미 쓰는 `httpx`로 한다. `pyproject.toml`에 직접 적혀 있지 않으므로(`fastapi[standard]`가 끌고 옴) 명시할지 확인
 
+## 진행 상황 · 남은 정리 (LangChain 전환)
+
+- 일정 고치기 모드(`/api/plan`에 `trip_id`)는 LangChain(`create_agent` + `@tool`)으로 옮겼다
+- **새 플랜 만들기는 아직 SDK(`client.messages.parse`)다.** 옮길 때 `response_format=PlanOut`, 잘린 응답 처리(`ToolStrategy(handle_errors=...)`), 스트리밍을 문서로 확인한 뒤 진행한다
+- 새 플랜을 옮긴 뒤 **지울 것**
+  - `routers/plan.py`: `run_tools`, `TOOLS = [SEARCH_PLACES_TOOL]`, `plan()`의 `client: ClientDep` 인자, SDK 반복문
+  - `tools.py`: `SEARCH_PLACES_TOOL`(JSON 스키마 딕셔너리), 일반 `search_places(db, keyword)`는 `@tool` 안으로 합치기
+- `spec/plan-edit.md`를 지금 구조에 맞게 고친다 (도구 설명 · 테스트 번호 1, 2, 6, 9번이 달라짐: `order` 필드 없음, `changed`는 도구 결과 글, 같은 장소로 바꾸면 오류, 모르는 도구/빠진 값 테스트는 LangChain이 처리해서 빠짐)
+- 대화 기억(체크포인터, `langgraph-checkpoint-postgres`)은 일정 채팅을 만들 때 설치를 따로 묻는다
+
 ## 추후 할 것 — TourAPI 동기화 (places.json → API)
 
 **지금은 하지 않는다.** `places.json`(638곳 스냅숏)을 그대로 쓰고 AI 기능을 먼저 한다. 나중에 경주 말고 다른 지역으로 확대할 때 한다(최신 정보 반영이 목적이 아니라 지역 확대가 목적).

@@ -10,7 +10,11 @@ from models import Place, Trip, TripPlace
 import json
 from routers.chat import sse
 from routers import trips
-from tools import EDIT_TOOLS, SEARCH_PLACES_TOOL, run_tool, search_places
+from tools import CHANGING_TOOLS, EDIT_TOOLS, SEARCH_PLACES_TOOL, TripContext, search_places
+from config import settings
+from langchain.agents import create_agent
+from langchain_anthropic import ChatAnthropic
+from langgraph.errors import GraphRecursionError
 
 router = APIRouter(prefix='/api/plan')
 
@@ -32,11 +36,12 @@ EDIT_SYSTEM = '''
 끝나면 무엇을 바꿨는지 한국어로 짧게 알려 준다. 바꾸지 않았으면 바꾸지 않았다고 말한다.
 '''
 
-MAX_TURNS = 10
+model = ChatAnthropic(model='claude-haiku-5-5', api_key=settings.ANTHROPIC_API_KEY)
+EDIT_STEP_LIMIT = 25  # 모델 호출 + 도구 실행을 합친 단계 수. 이전 10번 반복과 비슷하다
 
 # haiku 5.5 단가(입력: 0.10, 출력 0.50 / 100만토큰)
-def won(usage):
-    dollars = usage.input_tokens * 0.10 + usage.output_tokens * 0.50
+def won(input_tokens, output_tokens):
+    dollars = input_tokens * 0.10 + output_tokens * 0.50
     return dollars / 1_000_000 * 1400
 
 def run_tools(db, response):
@@ -55,54 +60,47 @@ def run_tools(db, response):
 
 
 
-def edit_events(db, client, body):
-    """저장된 일정을 도구로 고친다. 이벤트: keyword · changed · reply · error"""
-    system = EDIT_SYSTEM.format(today=date.today(), trip_id=body.trip_id)
+def edit_events(body):
+    """저장된 일정을 도구로 고친다 (LangChain 에이전트). 이벤트: keyword · changed · reply · error"""
+    agent = create_agent(
+        model=model,
+        tools=EDIT_TOOLS,
+        system_prompt=EDIT_SYSTEM.format(today=date.today(), trip_id=body.trip_id),  # 오늘 날짜가 매 요청 새로 들어가게 요청마다 만든다
+        context_schema=TripContext,
+    )
     messages = [{ 'role': m.role, 'content': m.content } for m in body.messages]
     total_won = 0
     reply = ''
 
-    for turn in range(MAX_TURNS):
-        try:
-            response = client.messages.create(
-                model='claude-haiku-5-5',
-                max_tokens=2000,
-                system=system,
-                messages=messages,
-                tools=EDIT_TOOLS,
-            )
-        except anthropic.APIError as e:
-            print('plan edit', turn, 'API 오류', e)
-            yield sse({ 'error': 'AI 요청에 실패했습니다. 잠시 뒤 다시 시도해 주세요.' })
-            return
-
-        usage = response.usage
-        total_won += won(usage)
-        print('plan edit', turn, '입력', usage.input_tokens, '출력', usage.output_tokens)
-
-        if response.stop_reason != 'tool_use':
-            reply = ''.join(block.text for block in response.content if block.type == 'text')
-            break
-
-        results = []
-        for block in response.content:
-            if block.type != 'tool_use':
-                continue
-            if block.name == 'search_places':
-                yield sse({ 'keyword': block.input.get('keyword', '') })
-            output, changed, is_error = run_tool(db, body.trip_id, block.name, block.input)
-            if changed:
-                yield sse({ 'changed': changed })
-            result = { 'type': 'tool_result', 'tool_use_id': block.id, 'content': output }
-            if is_error:
-                result['is_error'] = True
-            results.append(result)
-
-        messages.append({ 'role': 'assistant', 'content': response.content })
-        messages.append({ 'role': 'user', 'content': results })
-    else:
+    try:
+        # updates: 모델 호출 · 도구 실행이 끝날 때마다 새 메시지를 준다
+        for chunk in agent.stream(
+            { 'messages': messages },
+            context=TripContext(trip_id=body.trip_id),
+            config={ 'recursion_limit': EDIT_STEP_LIMIT },
+            stream_mode='updates',
+        ):
+            for update in chunk.values():
+                for message in (update or {}).get('messages', []):
+                    if message.type == 'ai':
+                        usage = message.usage_metadata or {}
+                        total_won += won(usage.get('input_tokens', 0), usage.get('output_tokens', 0))
+                        for call in message.tool_calls:
+                            if call['name'] == 'search_places':
+                                yield sse({ 'keyword': call['args'].get('keyword', '') })
+                        if not message.tool_calls:
+                            reply = message.text
+                    elif message.type == 'tool':
+                        if message.name in CHANGING_TOOLS and not message.content.startswith('오류'):
+                            yield sse({ 'changed': message.content })
+    except GraphRecursionError:
         reply = '도구를 너무 많이 불러서 여기서 멈췄습니다. 바뀐 내용은 위 목록을 확인해 주세요.'
+    except anthropic.APIError as e:
+        print('plan edit API 오류', e)
+        yield sse({ 'error': 'AI 요청에 실패했습니다. 잠시 뒤 다시 시도해 주세요.' })
+        return
 
+    print('plan edit', round(total_won, 2), '원')
     yield sse({ 'reply': reply or '처리했습니다.' })
 
 
@@ -110,7 +108,7 @@ def edit_events(db, client, body):
 def plan(body: PlanIn, db: SessionDep, client: ClientDep):
     if body.trip_id is not None:
         trips.get_trip_or_404(db, body.trip_id)  # 없는 일정이면 스트림을 시작하기 전에 404
-        return StreamingResponse(edit_events(db, client, body), media_type='text/event-stream')
+        return StreamingResponse(edit_events(body), media_type='text/event-stream')
 
     def events():
         messages = [{ 'role': m.role, 'content': m.content } for m in body.messages]
@@ -132,7 +130,7 @@ def plan(body: PlanIn, db: SessionDep, client: ClientDep):
                 return
 
             usage = response.usage
-            total_won += won(usage)
+            total_won += won(usage.input_tokens, usage.output_tokens)
             print('plan', turn, '입력', usage.input_tokens, '출력', usage.output_tokens)
 
             if response.stop_reason != 'tool_use':
