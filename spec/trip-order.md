@@ -23,7 +23,7 @@
 
 ## 주소와 응답
 
-장소 옮기기 — `PATCH /api/trips/{id}/places/{item_id}`
+장소 옮기기 — `PATCH /api/trips/{id}/places/{trip_place_id}`
 - 요청: `{ "day": 정수, "before_id": 정수 또는 null }`
   - `day`: 옮길 일차 (같은 일차여도 된다)
   - `before_id`: 그 일차에서 **이 항목 바로 앞에** 놓는다. `null`이면 그 일차의 맨 끝

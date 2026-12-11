@@ -57,15 +57,26 @@ export async function chatStream(messages, onText) {
   }
 }
 
-export async function planStream(messages, onKeyword) {
+// tripId가 있으면 그 일정을 도구로 고친다 (onChanged: 바뀐 내용 한 줄마다 부른다)
+// → { plan, reply } 새 플랜이면 plan, 고치기면 reply
+export async function planStream(messages, onKeyword, tripId = null, onChanged = () => {}) {
+  const body = { messages: messages }
+  if (tripId !== null) {
+    body.trip_id = tripId
+  }
+
   const res = await fetch(BASE_URL + '/api/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages: messages })
+    body: JSON.stringify(body)
   })
 
-  // 422(대화가 너무 길다 등)는 스트림이 아니라 JSON 오류로 온다
+  // 404 · 422(대화가 너무 길다 등)는 스트림이 아니라 JSON 오류로 온다
   if (!res.ok) {
+    const error = await res.json().catch(() => ({}))
+    if (res.status === 404 && typeof error.detail === 'string') {
+      throw new Error(error.detail)
+    }
     throw new Error(res.status === 422
       ? '요청이 올바르지 않거나 대화가 너무 깁니다. "새로 시작"을 눌러 주세요.'
       : '요청에 실패했습니다.')
@@ -75,7 +86,8 @@ export async function planStream(messages, onKeyword) {
   const decoder = new TextDecoder()
   let buffer = ''
   let plan = null
-  
+  let reply = null
+
   while (true) {
     const { done, value } = await reader.read()
     
@@ -100,6 +112,14 @@ export async function planStream(messages, onKeyword) {
           plan = data.plan
         }
 
+        if (data.changed) {
+          onChanged(data.changed)
+        }
+
+        if (data.reply) {
+          reply = data.reply
+        }
+
         if (data.error) {
           throw new Error(data.error)  // Plan.jsx가 빨간 알림으로 보인다
         }
@@ -107,5 +127,5 @@ export async function planStream(messages, onKeyword) {
     }
   }
 
-  return plan
+  return { plan, reply }
 }

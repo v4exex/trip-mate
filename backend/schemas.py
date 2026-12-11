@@ -99,6 +99,7 @@ MAX_PLAN_MESSAGES = 20  # 대화가 길면 매번 보내는 글(토큰 · 비용
 
 class PlanIn(BaseModel):
     messages: list[ChatMessage]
+    trip_id: int | None = None  # 있으면 그 일정을 도구로 고친다 (없으면 새 플랜)
 
     @model_validator(mode='after')
     def check_messages(self):

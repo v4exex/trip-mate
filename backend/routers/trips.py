@@ -157,11 +157,11 @@ def add_place(trip_id: int, body: TripPlaceIn, db: Session = Depends(get_db)):
     return TripItemOut(id=item.id, day=item.day, place=PlaceOut.model_validate(place))
 
 
-@router.delete("/{trip_id}/places/{item_id}", status_code=204)
-def remove_place(trip_id: int, item_id: int, db: Session = Depends(get_db)):
+@router.delete("/{trip_id}/places/{trip_place_id}", status_code=204)
+def remove_place(trip_id: int, trip_place_id: int, db: Session = Depends(get_db)):
     get_trip_or_404(db, trip_id)
     item = db.scalar(
-        select(TripPlace).where(TripPlace.id == item_id, TripPlace.trip_id == trip_id)
+        select(TripPlace).where(TripPlace.id == trip_place_id, TripPlace.trip_id == trip_id)
     )
     if item is None:
         raise HTTPException(status_code=404, detail="담은 장소를 찾을 수 없습니다.")
@@ -170,14 +170,14 @@ def remove_place(trip_id: int, item_id: int, db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
-@router.patch("/{trip_id}/places/{item_id}", response_model=TripDetail)
+@router.patch("/{trip_id}/places/{trip_place_id}", response_model=TripDetail)
 def move_place(
-    trip_id: int, item_id: int, body: TripMoveIn, db: Session = Depends(get_db)
+    trip_id: int, trip_place_id: int, body: TripMoveIn, db: Session = Depends(get_db)
 ):
     """담은 장소를 body.day로 옮기고 before_id 항목 앞에(없으면 맨 끝에) 놓는다."""
     trip = get_trip_or_404(db, trip_id)
     item = db.scalar(
-        select(TripPlace).where(TripPlace.id == item_id, TripPlace.trip_id == trip_id)
+        select(TripPlace).where(TripPlace.id == trip_place_id, TripPlace.trip_id == trip_id)
     )
     if item is None:
         raise HTTPException(status_code=404, detail="담은 장소를 찾을 수 없습니다.")

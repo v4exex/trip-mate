@@ -1,13 +1,16 @@
-from datetime import timedelta
+from datetime import date, timedelta
+import anthropic
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 from schemas import PlanIn, PlanOut, PlanSaveIn, TripOut
 from deps import SessionDep, ClientDep
-from sqlalchemy import select, or_
+from sqlalchemy import select
 from models import Place, Trip, TripPlace
 import json
 from routers.chat import sse
+from routers import trips
+from tools import EDIT_TOOLS, SEARCH_PLACES_TOOL, run_tool, search_places
 
 router = APIRouter(prefix='/api/plan')
 
@@ -18,45 +21,23 @@ N박N+1일인 경우 마지막날을 제외하고 마지막 일정에 숙소까�
 앞서 만든 플랜이 대화에 있으면 사용자가 고쳐 달라고 한 부분만 바꾸고 나머지 일차와 장소는 그대로 둔다. 결과는 항상 전체 일정으로 준다.
 '''
 
-TOOLS = [{
-    'name': 'search_places',
-    'description': '경주 장소 데이터에서 키워드가 이름이나 소개글에 들어간 곳을 최대 5개 찾는다. 장소마다 contentid, 이름, 주소, 좌표(mapx 경도, mapy 위도), 소개를 돌려준다',
-    'input_schema': {
-        'type': 'object',
-        'properties': {
-            'keyword': { 'type': 'string', 'description': '찾을 단어하나. 예: 박물관' }
-        },
-        'required': ['keyword'],
-    },
-}]
+TOOLS = [SEARCH_PLACES_TOOL]
+
+# 저장된 일정을 도구로 고칠 때 (spec/plan-edit.md)
+EDIT_SYSTEM = '''
+오늘은 {today}이다. 경주 여행 일정(번호 {trip_id}) 하나를 사용자가 말한 대로 고친다.
+먼저 get_trip으로 지금 일정을 본다. 사용자가 말한 부분만 도구로 바꾸고, 말하지 않은 일차와 장소는 건드리지 않는다.
+바꿀 칸은 get_trip이 준 trip_place_id로 지목한다. 새 장소는 search_places로 찾은 contentid만 쓴다.
+도구가 오류를 돌려주면 이유를 보고 다시 시도하거나, 안 되면 사용자에게 안 된다고 알린다.
+끝나면 무엇을 바꿨는지 한국어로 짧게 알려 준다. 바꾸지 않았으면 바꾸지 않았다고 말한다.
+'''
+
+MAX_TURNS = 10
 
 # haiku 5.5 단가(입력: 0.10, 출력 0.50 / 100만토큰)
 def won(usage):
     dollars = usage.input_tokens * 0.10 + usage.output_tokens * 0.50
     return dollars / 1_000_000 * 1400
-
-def search_places(db, keyword):
-    condition = or_(
-        Place.title.contains(keyword),
-        Place.overview.contains(keyword),
-    )
-    
-    places = db.scalars(select(Place).where(condition).limit(5))
-
-    results = []
-
-    for place in places:
-        result = {
-            'contentid': place.contentid,
-            'title': place.title,
-            'addr1': place.addr1,
-            'mapx': place.mapx,  # 경도 — 가까운 곳끼리 같은 날에 묶는 데 쓴다
-            'mapy': place.mapy,  # 위도
-            'overview': place.overview,
-        }
-        results.append(result)
-
-    return results 
 
 def run_tools(db, response):
     results = []
@@ -74,8 +55,63 @@ def run_tools(db, response):
 
 
 
+def edit_events(db, client, body):
+    """저장된 일정을 도구로 고친다. 이벤트: keyword · changed · reply · error"""
+    system = EDIT_SYSTEM.format(today=date.today(), trip_id=body.trip_id)
+    messages = [{ 'role': m.role, 'content': m.content } for m in body.messages]
+    total_won = 0
+    reply = ''
+
+    for turn in range(MAX_TURNS):
+        try:
+            response = client.messages.create(
+                model='claude-haiku-5-5',
+                max_tokens=2000,
+                system=system,
+                messages=messages,
+                tools=EDIT_TOOLS,
+            )
+        except anthropic.APIError as e:
+            print('plan edit', turn, 'API 오류', e)
+            yield sse({ 'error': 'AI 요청에 실패했습니다. 잠시 뒤 다시 시도해 주세요.' })
+            return
+
+        usage = response.usage
+        total_won += won(usage)
+        print('plan edit', turn, '입력', usage.input_tokens, '출력', usage.output_tokens)
+
+        if response.stop_reason != 'tool_use':
+            reply = ''.join(block.text for block in response.content if block.type == 'text')
+            break
+
+        results = []
+        for block in response.content:
+            if block.type != 'tool_use':
+                continue
+            if block.name == 'search_places':
+                yield sse({ 'keyword': block.input.get('keyword', '') })
+            output, changed, is_error = run_tool(db, body.trip_id, block.name, block.input)
+            if changed:
+                yield sse({ 'changed': changed })
+            result = { 'type': 'tool_result', 'tool_use_id': block.id, 'content': output }
+            if is_error:
+                result['is_error'] = True
+            results.append(result)
+
+        messages.append({ 'role': 'assistant', 'content': response.content })
+        messages.append({ 'role': 'user', 'content': results })
+    else:
+        reply = '도구를 너무 많이 불러서 여기서 멈췄습니다. 바뀐 내용은 위 목록을 확인해 주세요.'
+
+    yield sse({ 'reply': reply or '처리했습니다.' })
+
+
 @router.post('')
 def plan(body: PlanIn, db: SessionDep, client: ClientDep):
+    if body.trip_id is not None:
+        trips.get_trip_or_404(db, body.trip_id)  # 없는 일정이면 스트림을 시작하기 전에 404
+        return StreamingResponse(edit_events(db, client, body), media_type='text/event-stream')
+
     def events():
         messages = [{ 'role': m.role, 'content': m.content } for m in body.messages]
         total_won = 0

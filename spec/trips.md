@@ -53,7 +53,7 @@
 - 성공 `201`: `{ "id", "day", "place": PlaceOut }`
 - 실패 `404` 없는 일정 · 없는 장소 / `400` 범위 밖 일차 / `409` 같은 날 중복
 
-장소 빼기 — `DELETE /api/trips/{id}/places/{item_id}`
+장소 빼기 — `DELETE /api/trips/{id}/places/{trip_place_id}`
 - 성공 `204`
 - 실패 `404` 그 일정에 없는 항목(다른 일정의 항목 포함): "담은 장소를 찾을 수 없습니다."
 

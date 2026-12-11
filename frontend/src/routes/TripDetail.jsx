@@ -142,6 +142,9 @@ export default function TripDetail() {
       <p className="text-muted">
         {trip.start_date} ~ {trip.end_date} · {trip.day_count}일
       </p>
+      <Link to={`/plan?trip=${trip.id}`} className="btn btn-sm btn-outline-primary mb-3">
+        <i className="bi bi-stars me-1"></i>AI로 고치기
+      </Link>
 
       <div className="btn-group mb-3" role="group" aria-label="보기 방식">
         <button
