@@ -57,12 +57,19 @@ export async function chatStream(messages, onText) {
   }
 }
 
-export async function planStream(request, onKeyword) {
+export async function planStream(messages, onKeyword) {
   const res = await fetch(BASE_URL + '/api/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ request: request })
+    body: JSON.stringify({ messages: messages })
   })
+
+  // 422(대화가 너무 길다 등)는 스트림이 아니라 JSON 오류로 온다
+  if (!res.ok) {
+    throw new Error(res.status === 422
+      ? '요청이 올바르지 않거나 대화가 너무 깁니다. "새로 시작"을 눌러 주세요.'
+      : '요청에 실패했습니다.')
+  }
 
   const reader = res.body.getReader()
   const decoder = new TextDecoder()

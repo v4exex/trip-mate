@@ -15,6 +15,7 @@ SYSTEM = '''
 경주 여행일정을 짠다. 장소는 search_places로 찾은곳만 쓰고, 찾은 contentid는 그대로 사용한다.
 N박N+1일인 경우 마지막날을 제외하고 마지막 일정에 숙소까지 일정에 넣어준다.
 장소마다 받은 좌표(mapx 경도, mapy 위도)를 보고 가까운 장소끼리 같은 날에 묶고, 하루 안에서는 왔다 갔다 하지 않는 순서로 짠다.
+앞서 만든 플랜이 대화에 있으면 사용자가 고쳐 달라고 한 부분만 바꾸고 나머지 일차와 장소는 그대로 둔다. 결과는 항상 전체 일정으로 준다.
 '''
 
 TOOLS = [{
@@ -76,7 +77,7 @@ def run_tools(db, response):
 @router.post('')
 def plan(body: PlanIn, db: SessionDep, client: ClientDep):
     def events():
-        messages = [{ 'role': 'user', 'content': body.request }]
+        messages = [{ 'role': m.role, 'content': m.content } for m in body.messages]
         total_won = 0
 
         for turn in range(10):

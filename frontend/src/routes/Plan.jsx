@@ -12,6 +12,7 @@ function today() {
 function Plan() {
     const navigate = useNavigate()
     const [request, setRequest] = useState('')
+    const [messages, setMessages] = useState([])  // 대화 기억: 새로고침하면 사라진다
     const [plan, setPlan] = useState(null)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
@@ -33,23 +34,37 @@ function Plan() {
         }
     }
 
+    function reset() {
+        setMessages([])
+        setPlan(null)
+        setRequest('')
+        setError('')
+        setKeywords([])
+    }
+
     async function send(e) {
         e.preventDefault()
 
         setLoading(true)
-        setPlan(null)
         setError('')
         setKeywords([])
 
+        // 실패하면 messages · plan은 그대로 두어 같은 요청을 다시 보낼 수 있다
+        const history = [...messages, { role: 'user', content: request }]
         try {
-            const data = await planStream(request, (keyword) => setKeywords(prev => [...prev, keyword]))
+            const data = await planStream(history, (keyword) => setKeywords(prev => [...prev, keyword]))
+            if (!data) throw new Error('플랜을 받지 못했습니다. 다시 요청해 주세요.')
+            setMessages([...history, { role: 'assistant', content: JSON.stringify(data) }])
             setPlan(data)
+            setRequest('')
         } catch (err) {
             setError(err.message)
         } finally {
             setLoading(false)
         }
     }
+
+    const requests = messages.filter((m) => m.role === 'user')
 
     return (
         <div className="container py-4" style={{ maxWidth: 800 }}>
@@ -58,13 +73,26 @@ function Plan() {
             </h1>
 
             <form className="card card-body mb-4" onSubmit={send}>
+                {requests.length > 0 && (
+                    <div className="small text-muted mb-2">
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                            <span>지금까지 한 요청</span>
+                            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={reset} disabled={loading}>
+                                <i className="bi bi-arrow-counterclockwise me-1"></i>새로 시작
+                            </button>
+                        </div>
+                        <ol className="mb-0 ps-3">
+                            {requests.map((m, index) => <li key={index}>{m.content}</li>)}
+                        </ol>
+                    </div>
+                )}
                 <div className="row g-2">
                     <div className="col">
                         <input
                             type="text"
                             className="form-control"
                             aria-label="여행 요청"
-                            placeholder="예: 1박 2일 역사 여행 일정을 짜 줘"
+                            placeholder={plan ? '고칠 점을 입력하세요 (예: 둘째 날 점심만 바꿔 줘)' : '예: 1박 2일 역사 여행 일정을 짜 줘'}
                             required
                             value={request}
                             onChange={(e) => setRequest(e.target.value)}

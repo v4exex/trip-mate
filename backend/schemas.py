@@ -1,5 +1,5 @@
 from datetime import date
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 from typing import Literal
 
 
@@ -95,8 +95,24 @@ class ChatMessage(BaseModel):
 class ChatIn(BaseModel):
     messages: list[ChatMessage]
 
+MAX_PLAN_MESSAGES = 20  # 대화가 길면 매번 보내는 글(토큰 · 비용)이 커진다
+
 class PlanIn(BaseModel):
-    request: str
+    messages: list[ChatMessage]
+
+    @model_validator(mode='after')
+    def check_messages(self):
+        # LLM을 부르기 전에 모양을 확인한다 (잘못된 요청에 비용이 들지 않게)
+        messages = self.messages
+        if not messages:
+            raise ValueError('messages가 비어 있습니다.')
+        if len(messages) > MAX_PLAN_MESSAGES:
+            raise ValueError('messages가 너무 깁니다.')
+        if messages[0].role != 'user' or messages[-1].role != 'user':
+            raise ValueError('messages는 user로 시작하고 user로 끝나야 합니다.')
+        if any(not m.content.strip() for m in messages):
+            raise ValueError('content가 비어 있습니다.')
+        return self
 
 class PlanStop(BaseModel):
     time: str
