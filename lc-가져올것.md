@@ -95,6 +95,9 @@
 ## 진행 상황 · 남은 정리 (LangChain 전환)
 
 - 일정 고치기 모드(`/api/plan`에 `trip_id`)는 LangChain(`create_agent` + `@tool`)으로 옮겼다
+- **`search_places`를 의미 검색(`PGVectorStore`)으로 바꿨다** (위 "가져올 것" 3번 끝). `backend/store.py`(새 파일, `-lc`의 `ai/store.py`와 같은 방식 + 좌표 · 종류 메타데이터). 새 플랜(SDK)도 같은 `search_places(keyword)`를 쓴다. 기존 SQL `cosine_distance`와 결과 순서가 같음을 확인했다
+- **Voyage 무료 한도: 분당 3회(RPM).** 검색 한 번이 임베딩 1회라서 AI가 연달아 검색하면 한도에 걸릴 수 있다. 결제 수단을 등록하면 풀린다(Voyage 대시보드). 한도에 걸리면 지금은 오류가 그대로 올라온다 → 처리(재시도 · 한국어 오류 글)를 정해야 한다
+- `-lc`의 `place.metadata['overview']`는 쓰지 않고 소개글은 `page_content`로 읽는다 (`-lc`의 버그 회피)
 - **새 플랜 만들기는 아직 SDK(`client.messages.parse`)다.** 옮길 때 `response_format=PlanOut`, 잘린 응답 처리(`ToolStrategy(handle_errors=...)`), 스트리밍을 문서로 확인한 뒤 진행한다
 - 새 플랜을 옮긴 뒤 **지울 것**
   - `routers/plan.py`: `run_tools`, `TOOLS = [SEARCH_PLACES_TOOL]`, `plan()`의 `client: ClientDep` 인자, SDK 반복문

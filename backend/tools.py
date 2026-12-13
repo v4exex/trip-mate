@@ -9,13 +9,14 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException
 from langchain.tools import ToolRuntime, tool
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from database import SessionLocal
 from models import Place, TripPlace
 from routers import trips
 from schemas import TripMoveIn, TripPlaceIn
+from store import place_store
 
 
 @dataclass
@@ -27,33 +28,29 @@ class TripContext:
 
 SEARCH_PLACES_TOOL = {
     'name': 'search_places',
-    'description': '경주 장소 데이터에서 키워드가 이름이나 소개글에 들어간 곳을 최대 5개 찾는다. 장소마다 contentid, 이름, 주소, 좌표(mapx 경도, mapy 위도), 소개를 돌려준다',
+    'description': '경주 장소 638곳에서 검색어와 뜻이 가까운 곳 5개를 찾는다(의미 검색). 장소마다 contentid, 이름, 주소, 좌표(mapx 경도, mapy 위도), 종류(contenttypeid), 소개를 돌려준다',
     'input_schema': {
         'type': 'object',
         'properties': {
-            'keyword': {'type': 'string', 'description': '찾을 단어하나. 예: 박물관'}
+            'keyword': {'type': 'string', 'description': '찾고 싶은 곳을 말로 쓴 검색어. 예: 박물관, 조용한 한옥 카페'}
         },
         'required': ['keyword'],
     },
 }
 
 
-def search_places(db, keyword):
-    condition = or_(
-        Place.title.contains(keyword),
-        Place.overview.contains(keyword),
-    )
-    places = db.scalars(select(Place).where(condition).limit(5))
-
+def search_places(keyword):
+    """뜻이 가까운 장소 5개 (벡터 검색). 소개글은 page_content, 나머지는 metadata에 있다"""
     results = []
-    for place in places:
+    for place in place_store.similarity_search(keyword, k=5):
         results.append({
-            'contentid': place.contentid,
-            'title': place.title,
-            'addr1': place.addr1,
-            'mapx': place.mapx,  # 경도 — 가까운 곳끼리 같은 날에 묶는 데 쓴다
-            'mapy': place.mapy,  # 위도
-            'overview': place.overview,
+            'contentid': place.id,
+            'title': place.metadata['title'],
+            'addr1': place.metadata['addr1'],
+            'mapx': place.metadata['mapx'],  # 경도 — 가까운 곳끼리 같은 날에 묶는 데 쓴다
+            'mapy': place.metadata['mapy'],  # 위도
+            'contenttypeid': place.metadata['contenttypeid'],
+            'overview': place.page_content,
         })
     return results
 
@@ -87,9 +84,8 @@ def title_of(db, contentid):
 
 @tool('search_places')
 def search_places_tool(keyword: str):
-    """경주 장소 데이터에서 키워드(단어 하나)가 이름이나 소개글에 들어간 곳을 최대 5개 찾는다. 장소마다 contentid, 이름, 주소, 소개를 돌려준다"""
-    with SessionLocal() as db:
-        return search_places(db, keyword)
+    """경주 장소 638곳에서 검색어와 뜻이 가까운 곳 5개를 찾는다(의미 검색). 검색어는 찾고 싶은 곳을 말로 쓴다(예: 박물관, 조용한 한옥 카페). 장소마다 contentid, 이름, 주소, 종류, 소개를 돌려준다"""
+    return search_places(keyword)
 
 
 @tool

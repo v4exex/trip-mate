@@ -49,7 +49,7 @@ def run_tools(db, response):
 
     for block in response.content:
         if block.type == 'tool_use':
-            output = search_places(db, block.input['keyword'])
+            output = search_places(block.input['keyword'])
             result = {
                 'type': 'tool_result',
                 'tool_use_id': block.id,
