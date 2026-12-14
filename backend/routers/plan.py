@@ -2,17 +2,16 @@ from datetime import date, timedelta
 import anthropic
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import ValidationError
 from schemas import PlanIn, PlanOut, PlanSaveIn, TripOut
-from deps import SessionDep, ClientDep
+from deps import SessionDep
 from sqlalchemy import select
 from models import Place, Trip, TripPlace
-import json
 from routers.chat import sse
 from routers import trips
-from tools import CHANGING_TOOLS, EDIT_TOOLS, SEARCH_PLACES_TOOL, TripContext, search_places
+from tools import CHANGING_TOOLS, EDIT_TOOLS, TripContext, search_places_tool
 from config import settings
 from langchain.agents import create_agent
+from langchain.agents.structured_output import ProviderStrategy, StructuredOutputValidationError
 from langchain_anthropic import ChatAnthropic
 from langgraph.errors import GraphRecursionError
 
@@ -25,8 +24,6 @@ N박N+1일인 경우 마지막날을 제외하고 마지막 일정에 숙소까�
 앞서 만든 플랜이 대화에 있으면 사용자가 고쳐 달라고 한 부분만 바꾸고 나머지 일차와 장소는 그대로 둔다. 결과는 항상 전체 일정으로 준다.
 '''
 
-TOOLS = [SEARCH_PLACES_TOOL]
-
 # 저장된 일정을 도구로 고칠 때 (spec/plan-edit.md)
 EDIT_SYSTEM = '''
 오늘은 {today}이다. 경주 여행 일정(번호 {trip_id}) 하나를 사용자가 말한 대로 고친다.
@@ -36,63 +33,64 @@ EDIT_SYSTEM = '''
 끝나면 무엇을 바꿨는지 한국어로 짧게 알려 준다. 바꾸지 않았으면 바꾸지 않았다고 말한다.
 '''
 
+STEP_LIMIT = 25  # 모델 호출 + 도구 실행을 합친 단계 수. 이전 10번 반복과 비슷하다
 model = ChatAnthropic(model='claude-haiku-5-5', api_key=settings.ANTHROPIC_API_KEY)
-EDIT_STEP_LIMIT = 25  # 모델 호출 + 도구 실행을 합친 단계 수. 이전 10번 반복과 비슷하다
+# 한국어 일정 JSON은 길다. 4000에서 2박 3일이 중간에 잘렸다
+plan_model = ChatAnthropic(model='claude-haiku-5-5', max_tokens=8000, api_key=settings.ANTHROPIC_API_KEY)
 
 # haiku 5.5 단가(입력: 0.10, 출력 0.50 / 100만토큰)
 def won(input_tokens, output_tokens):
     dollars = input_tokens * 0.10 + output_tokens * 0.50
     return dollars / 1_000_000 * 1400
 
-def run_tools(db, response):
-    results = []
 
-    for block in response.content:
-        if block.type == 'tool_use':
-            output = search_places(block.input['keyword'])
-            result = {
-                'type': 'tool_result',
-                'tool_use_id': block.id,
-                'content': json.dumps(output, ensure_ascii=False)
-            }
-            results.append(result)
-    return results            
-
+def run_agent(agent, body, context=None):
+    """에이전트를 돌리며 (종류, 값)을 내보낸다. 종류: keyword · changed · reply · plan · won"""
+    messages = [{ 'role': m.role, 'content': m.content } for m in body.messages]
+    # updates: 모델 호출 · 도구 실행이 끝날 때마다 새 메시지를 준다
+    for chunk in agent.stream(
+        { 'messages': messages },
+        context=context,
+        config={ 'recursion_limit': STEP_LIMIT },
+        stream_mode='updates',
+    ):
+        for update in chunk.values():
+            update = update or {}
+            for message in update.get('messages', []):
+                if message.type == 'ai':
+                    usage = message.usage_metadata or {}
+                    yield 'won', won(usage.get('input_tokens', 0), usage.get('output_tokens', 0))
+                    for call in message.tool_calls:
+                        if call['name'] == 'search_places':
+                            yield 'keyword', call['args'].get('keyword', '')
+                    if not message.tool_calls:
+                        yield 'reply', message.text
+                elif message.type == 'tool':
+                    if message.name in CHANGING_TOOLS and not message.content.startswith('오류'):
+                        yield 'changed', message.content
+            if update.get('structured_response') is not None:  # response_format을 준 에이전트의 최종 결과
+                yield 'plan', update['structured_response'].model_dump()
 
 
 def edit_events(body):
-    """저장된 일정을 도구로 고친다 (LangChain 에이전트). 이벤트: keyword · changed · reply · error"""
+    """저장된 일정을 도구로 고친다. 이벤트: keyword · changed · reply · error"""
     agent = create_agent(
         model=model,
         tools=EDIT_TOOLS,
         system_prompt=EDIT_SYSTEM.format(today=date.today(), trip_id=body.trip_id),  # 오늘 날짜가 매 요청 새로 들어가게 요청마다 만든다
         context_schema=TripContext,
     )
-    messages = [{ 'role': m.role, 'content': m.content } for m in body.messages]
     total_won = 0
     reply = ''
 
     try:
-        # updates: 모델 호출 · 도구 실행이 끝날 때마다 새 메시지를 준다
-        for chunk in agent.stream(
-            { 'messages': messages },
-            context=TripContext(trip_id=body.trip_id),
-            config={ 'recursion_limit': EDIT_STEP_LIMIT },
-            stream_mode='updates',
-        ):
-            for update in chunk.values():
-                for message in (update or {}).get('messages', []):
-                    if message.type == 'ai':
-                        usage = message.usage_metadata or {}
-                        total_won += won(usage.get('input_tokens', 0), usage.get('output_tokens', 0))
-                        for call in message.tool_calls:
-                            if call['name'] == 'search_places':
-                                yield sse({ 'keyword': call['args'].get('keyword', '') })
-                        if not message.tool_calls:
-                            reply = message.text
-                    elif message.type == 'tool':
-                        if message.name in CHANGING_TOOLS and not message.content.startswith('오류'):
-                            yield sse({ 'changed': message.content })
+        for kind, value in run_agent(agent, body, TripContext(trip_id=body.trip_id)):
+            if kind == 'won':
+                total_won += value
+            elif kind == 'reply':
+                reply = value
+            else:
+                yield sse({ kind: value })
     except GraphRecursionError:
         reply = '도구를 너무 많이 불러서 여기서 멈췄습니다. 바뀐 내용은 위 목록을 확인해 주세요.'
     except anthropic.APIError as e:
@@ -104,48 +102,51 @@ def edit_events(body):
     yield sse({ 'reply': reply or '처리했습니다.' })
 
 
+def new_plan_events(body):
+    """새 플랜(PlanOut)을 만든다. 이벤트: keyword · plan · error"""
+    agent = create_agent(
+        model=plan_model,
+        tools=[search_places_tool],
+        system_prompt=SYSTEM,
+        # 모델이 PlanOut 모양으로 답하게 한다. 잘린 응답은 다시 시키지 않고(또 잘려 비용만 든다) 오류로 알린다
+        response_format=ProviderStrategy(PlanOut),
+    )
+    total_won = 0
+    plan_out = None
+
+    try:
+        for kind, value in run_agent(agent, body):
+            if kind == 'won':
+                total_won += value
+            elif kind == 'plan':
+                plan_out = value
+            elif kind == 'keyword':
+                yield sse({ 'keyword': value })
+    except StructuredOutputValidationError:  # 응답 JSON이 잘렸거나 PlanOut 모양이 아님
+        print('plan 응답을 PlanOut으로 읽지 못함')
+        yield sse({ 'error': 'AI 응답을 끝까지 받지 못했습니다. 일수나 장소를 줄여 다시 요청해 주세요.' })
+        return
+    except GraphRecursionError:
+        yield sse({ 'error': '장소를 너무 많이 찾다가 멈췄습니다. 요청을 줄여 다시 시도해 주세요.' })
+        return
+    except anthropic.APIError as e:
+        print('plan API 오류', e)
+        yield sse({ 'error': 'AI 요청에 실패했습니다. 잠시 뒤 다시 시도해 주세요.' })
+        return
+
+    print('plan', round(total_won, 2), '원')
+    if plan_out is None:
+        yield sse({ 'error': 'AI 응답을 끝까지 받지 못했습니다. 일수나 장소를 줄여 다시 요청해 주세요.' })
+        return
+    yield sse({ 'plan': plan_out })
+
+
 @router.post('')
-def plan(body: PlanIn, db: SessionDep, client: ClientDep):
+def plan(body: PlanIn, db: SessionDep):
     if body.trip_id is not None:
         trips.get_trip_or_404(db, body.trip_id)  # 없는 일정이면 스트림을 시작하기 전에 404
         return StreamingResponse(edit_events(body), media_type='text/event-stream')
-
-    def events():
-        messages = [{ 'role': m.role, 'content': m.content } for m in body.messages]
-        total_won = 0
-
-        for turn in range(10):
-            try:
-                response = client.messages.parse(
-                    model= 'claude-haiku-5-5',
-                    max_tokens=8000,  # 한국어 일정 JSON은 길다. 4000에서 2박 3일이 중간에 잘렸다
-                    messages=messages,
-                    output_format=PlanOut,
-                    system=SYSTEM,
-                    tools=TOOLS,
-                )
-            except ValidationError:  # 응답 JSON이 잘렸거나 PlanOut 모양이 아님
-                print('plan', turn, '응답을 PlanOut으로 읽지 못함')
-                yield sse({ 'error': 'AI 응답을 끝까지 받지 못했습니다. 일수나 장소를 줄여 다시 요청해 주세요.' })
-                return
-
-            usage = response.usage
-            total_won += won(usage.input_tokens, usage.output_tokens)
-            print('plan', turn, '입력', usage.input_tokens, '출력', usage.output_tokens)
-
-            if response.stop_reason != 'tool_use':
-                break
-
-            for block in response.content:
-                if block.type == 'tool_use':
-                    yield sse({ 'keyword': block.input['keyword'] })
-
-            messages.append({ 'role': 'assistant', 'content': response.content })
-            messages.append({ 'role': 'user', 'content': run_tools(db, response) })
-
-        yield sse({ 'plan': response.parsed_output.model_dump() }) 
-
-    return StreamingResponse(events(), media_type='text/event-stream')
+    return StreamingResponse(new_plan_events(body), media_type='text/event-stream')
 
 
 MAX_DAYS = 366

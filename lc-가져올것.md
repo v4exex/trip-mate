@@ -96,13 +96,12 @@
 
 - 일정 고치기 모드(`/api/plan`에 `trip_id`)는 LangChain(`create_agent` + `@tool`)으로 옮겼다
 - **`search_places`를 의미 검색(`PGVectorStore`)으로 바꿨다** (위 "가져올 것" 3번 끝). `backend/store.py`(새 파일, `-lc`의 `ai/store.py`와 같은 방식 + 좌표 · 종류 메타데이터). 새 플랜(SDK)도 같은 `search_places(keyword)`를 쓴다. 기존 SQL `cosine_distance`와 결과 순서가 같음을 확인했다
+- **결정: `PGVectorStore`를 유지한다** (코드는 줄지 않았지만 `-lc`와 같은 방식으로 맞추고, 이후 필터 · 혼합 검색 · `search_documents`에 이어 쓴다)
 - **Voyage 무료 한도: 분당 3회(RPM).** 검색 한 번이 임베딩 1회라서 AI가 연달아 검색하면 한도에 걸릴 수 있다. 결제 수단을 등록하면 풀린다(Voyage 대시보드). 한도에 걸리면 지금은 오류가 그대로 올라온다 → 처리(재시도 · 한국어 오류 글)를 정해야 한다
 - `-lc`의 `place.metadata['overview']`는 쓰지 않고 소개글은 `page_content`로 읽는다 (`-lc`의 버그 회피)
-- **새 플랜 만들기는 아직 SDK(`client.messages.parse`)다.** 옮길 때 `response_format=PlanOut`, 잘린 응답 처리(`ToolStrategy(handle_errors=...)`), 스트리밍을 문서로 확인한 뒤 진행한다
-- 새 플랜을 옮긴 뒤 **지울 것**
-  - `routers/plan.py`: `run_tools`, `TOOLS = [SEARCH_PLACES_TOOL]`, `plan()`의 `client: ClientDep` 인자, SDK 반복문
-  - `tools.py`: `SEARCH_PLACES_TOOL`(JSON 스키마 딕셔너리), 일반 `search_places(db, keyword)`는 `@tool` 안으로 합치기
-- `spec/plan-edit.md`를 지금 구조에 맞게 고친다 (도구 설명 · 테스트 번호 1, 2, 6, 9번이 달라짐: `order` 필드 없음, `changed`는 도구 결과 글, 같은 장소로 바꾸면 오류, 모르는 도구/빠진 값 테스트는 LangChain이 처리해서 빠짐)
+- **새 플랜 만들기도 LangChain으로 옮겼다.** `create_agent(response_format=ProviderStrategy(PlanOut), tools=[search_places_tool])`. 잘린 응답은 `StructuredOutputValidationError`로 올라와 한국어 오류로 알린다(`ToolStrategy`의 자동 재시도는 긴 JSON이 또 잘려 비용만 들어서 쓰지 않음). 모델은 `max_tokens=8000`인 `plan_model`을 따로 둔다. 일정 고치기와 같은 `run_agent`(스트림 읽기 · 비용 · 키워드)를 쓴다
+- 지운 것: `run_tools`, `TOOLS`, `SEARCH_PLACES_TOOL`, `plan()`의 `client` 인자, SDK 반복문, SDK용 `search_places(keyword)` 함수(`@tool` 안으로 합침)
+- `spec/plan-edit.md`도 지금 구조에 맞게 고쳤다
 - 대화 기억(체크포인터, `langgraph-checkpoint-postgres`)은 일정 채팅을 만들 때 설치를 따로 묻는다
 
 ## 추후 할 것 — TourAPI 동기화 (places.json → API)

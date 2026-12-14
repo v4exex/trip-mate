@@ -33,7 +33,8 @@
 
 - 받은 `messages`를 그대로 LLM에 넘긴다. 도구(`search_places`)는 고칠 때도 쓸 수 있다
 - 시스템 프롬프트에 규칙을 더한다: 이전 플랜이 있으면 사용자가 말한 부분만 고치고 나머지는 그대로 두며, 결과는 항상 전체 일정으로 준다. 새로 넣는 장소는 `search_places`로 찾은 것만 쓴다
-- 비용(`won()`)과 토큰 출력, `ValidationError` 처리(잘린 응답 → "AI 응답을 끝까지 받지 못했습니다…")는 지금 그대로 둔다
+- LangChain 에이전트(`create_agent`, `response_format=ProviderStrategy(PlanOut)`, 도구 `search_places`)가 도구 반복과 `PlanOut` 읽기를 한다. `max_tokens`는 8000이다
+- 비용(`won()`)은 지금처럼 더해 출력한다. 잘린 응답(`StructuredOutputValidationError`)은 다시 시키지 않고 "AI 응답을 끝까지 받지 못했습니다…" 오류로 알린다. 도구를 너무 많이 불러 단계 한도(25)를 넘으면 "장소를 너무 많이 찾다가 멈췄습니다…" 오류다
 
 ## 막을 것
 

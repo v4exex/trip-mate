@@ -24,37 +24,6 @@ class TripContext:
     trip_id: int
 
 
-# ---- 장소 찾기: SDK로 만드는 새 플랜(routers/plan.py)이 쓴다 ----
-
-SEARCH_PLACES_TOOL = {
-    'name': 'search_places',
-    'description': '경주 장소 638곳에서 검색어와 뜻이 가까운 곳 5개를 찾는다(의미 검색). 장소마다 contentid, 이름, 주소, 좌표(mapx 경도, mapy 위도), 종류(contenttypeid), 소개를 돌려준다',
-    'input_schema': {
-        'type': 'object',
-        'properties': {
-            'keyword': {'type': 'string', 'description': '찾고 싶은 곳을 말로 쓴 검색어. 예: 박물관, 조용한 한옥 카페'}
-        },
-        'required': ['keyword'],
-    },
-}
-
-
-def search_places(keyword):
-    """뜻이 가까운 장소 5개 (벡터 검색). 소개글은 page_content, 나머지는 metadata에 있다"""
-    results = []
-    for place in place_store.similarity_search(keyword, k=5):
-        results.append({
-            'contentid': place.id,
-            'title': place.metadata['title'],
-            'addr1': place.metadata['addr1'],
-            'mapx': place.metadata['mapx'],  # 경도 — 가까운 곳끼리 같은 날에 묶는 데 쓴다
-            'mapy': place.metadata['mapy'],  # 위도
-            'contenttypeid': place.metadata['contenttypeid'],
-            'overview': place.page_content,
-        })
-    return results
-
-
 # ---- 일정 고치기 도구 (LangChain) ----
 
 def safe(fn):
@@ -84,8 +53,20 @@ def title_of(db, contentid):
 
 @tool('search_places')
 def search_places_tool(keyword: str):
-    """경주 장소 638곳에서 검색어와 뜻이 가까운 곳 5개를 찾는다(의미 검색). 검색어는 찾고 싶은 곳을 말로 쓴다(예: 박물관, 조용한 한옥 카페). 장소마다 contentid, 이름, 주소, 종류, 소개를 돌려준다"""
-    return search_places(keyword)
+    """경주 장소 638곳에서 검색어와 뜻이 가까운 곳 5개를 찾는다(의미 검색). 검색어는 찾고 싶은 곳을 말로 쓴다(예: 박물관, 조용한 한옥 카페). 장소마다 contentid, 이름, 주소, 좌표(mapx 경도, mapy 위도), 종류(contenttypeid), 소개를 돌려준다"""
+    results = []
+    # 소개글은 page_content, 나머지는 metadata에 있다
+    for place in place_store.similarity_search(keyword, k=5):
+        results.append({
+            'contentid': place.id,
+            'title': place.metadata['title'],
+            'addr1': place.metadata['addr1'],
+            'mapx': place.metadata['mapx'],  # 경도 — 가까운 곳끼리 같은 날에 묶는 데 쓴다
+            'mapy': place.metadata['mapy'],  # 위도
+            'contenttypeid': place.metadata['contenttypeid'],
+            'overview': place.page_content,
+        })
+    return results
 
 
 @tool
