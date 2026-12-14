@@ -7,12 +7,12 @@ import { buildDays, legKey, roadAlt, target } from "../tripLayout.js";
 
 const GYEONGJU = { lat: 35.8562, lng: 129.2247 };
 // 일차별 색 (일차가 더 많으면 처음부터 다시 쓴다)
-const DAY_COLORS = ["#0d6efd", "#dc3545", "#198754", "#fd7e14", "#6f42c1", "#d63384", "#20c997"];
+const DAY_COLORS = ["#2a4bff", "#ff4d3d", "#1db47a", "#ff8a1f", "#8a4fff", "#ff5c8a", "#19b5d6"];
 const dayColor = (day) => DAY_COLORS[(day - 1) % DAY_COLORS.length];
 
 // 마지막 날 돌아갈 집: 이 브라우저에 { address, lat, lng }로 저장해 모든 일정에서 쓴다
 const HOME_KEY = "trip-mate.home";
-const HOME_COLOR = "#343a40";
+const HOME_COLOR = "#171a2e";
 function loadHome() {
   try {
     const h = JSON.parse(localStorage.getItem(HOME_KEY));
@@ -889,7 +889,7 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
                           doMove(drag.id, d.day, s.id);
                         }}
                         style={{
-                          borderTop: overHere ? "3px solid #0d6efd" : undefined,
+                          borderTop: overHere ? "3px solid #2a4bff" : undefined,
                           opacity: drag && drag.id === s.id ? 0.4 : undefined,
                           cursor: canDrag ? "grab" : undefined,
                         }}
@@ -949,8 +949,8 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
                   <div
                     className="px-3 py-2 small text-center"
                     style={{
-                      borderTop: overEnd ? "3px solid #0d6efd" : "1px dashed #adb5bd",
-                      color: overEnd ? "#0d6efd" : "#868e96",
+                      borderTop: overEnd ? "3px solid #2a4bff" : "1px dashed #adb5bd",
+                      color: overEnd ? "#2a4bff" : "#868e96",
                     }}
                     onDragOver={(e) => {
                       e.preventDefault();

@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import { TYPES, TYPE_COLORS } from "../placeTypes.js";
 import PlaceCard from "./PlaceCard.jsx";
 import PlaceMap from "./PlaceMap.jsx";
+import { Mounds } from "./Layout.jsx";
 
 // 목록 상태(검색어 · 종류 · 페이지 · 보기 방식)는 주소에 둔다: /?title=한옥&type=32&page=3&view=map
 // 그래서 상세에 갔다가 뒤로 가거나 새로고침해도 그대로 돌아온다. 기본값은 주소에서 생략한다
@@ -116,32 +117,38 @@ export default function PlaceList() {
   );
 
   return (
-    <div className="container py-4">
-      <form className="input-group mb-4" onSubmit={onSubmit}>
-        <select
-          className="form-select flex-grow-0 w-auto"
-          aria-label="종류"
-          value={type}
-          onChange={(e) => setType(e.target.value)}
-        >
-          <option value="">전체</option>
-          {Object.entries(TYPES).map(([code, name]) => (
-            <option key={code} value={code}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <input
-          type="search"
-          className="form-control"
-          placeholder="장소 이름으로 검색"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        <button type="submit" className="btn btn-primary">
-          <i className="bi bi-search me-1"></i>검색
-        </button>
-      </form>
+    <div className="container pb-4">
+      <section className="hero">
+        <h1>천년 고도 경주,<br />어디부터 걸어 볼까요?</h1>
+        <p>마음에 드는 곳을 찜하고 일정에 담아 보세요. 일정은 AI플랜에 맡겨도 됩니다.</p>
+        <form className="input-group hero-search" onSubmit={onSubmit}>
+          <select
+            className="form-select flex-grow-0 w-auto"
+            aria-label="종류"
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+          >
+            <option value="">전체</option>
+            {Object.entries(TYPES).map(([code, name]) => (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <input
+            type="search"
+            className="form-control"
+            placeholder="장소 이름으로 검색"
+            aria-label="장소 이름"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <button type="submit" className="btn btn-primary">
+            <i className="bi bi-search me-1"></i>검색
+          </button>
+        </form>
+        <Mounds className="hero-mounds" />
+      </section>
       <div className="btn-group mb-3" role="group" aria-label="보기 방식">
         <button
           type="button"
@@ -161,46 +168,28 @@ export default function PlaceList() {
         </button>
       </div>
       {view === "list" && (
-        <div className="d-flex flex-wrap align-items-center gap-2 small mb-3">
+        <div className="chips">
           <button
             type="button"
-            className={`btn btn-sm rounded-pill px-3 py-1 ${
-              query.type === "" ? "btn-dark" : "btn-outline-secondary"
-            }`}
+            className="chip"
             aria-pressed={query.type === ""}
             onClick={() => update({ type: "", page: 1 })}
           >
             모두 보기
           </button>
-          {Object.entries(TYPES).map(([code, name]) => {
-            const on = query.type === code;
-            const color = TYPE_COLORS[code];
-            return (
-              <button
-                key={code}
-                type="button"
-                className="btn btn-sm rounded-pill d-inline-flex align-items-center gap-1 px-2 py-1"
-                style={
-                  on
-                    ? { background: `${color}1f`, border: `1px solid ${color}`, color: "#212529" }
-                    : { background: "#f1f3f5", border: "1px solid #dee2e6", color: "#868e96" }
-                }
-                aria-pressed={on}
-                onClick={() => update({ type: code, page: 1 })}
-              >
-                <span
-                  style={{
-                    width: 10,
-                    height: 10,
-                    borderRadius: "50%",
-                    background: on ? color : "#ced4da",
-                    display: "inline-block",
-                  }}
-                ></span>
-                {name}
-              </button>
-            );
-          })}
+          {Object.entries(TYPES).map(([code, name]) => (
+            <button
+              key={code}
+              type="button"
+              className="chip"
+              style={{ "--c": TYPE_COLORS[code] }}
+              aria-pressed={query.type === code}
+              onClick={() => update({ type: code, page: 1 })}
+            >
+              <span className="dot"></span>
+              {name}
+            </button>
+          ))}
         </div>
       )}
       {error && <div className="alert alert-danger">{error}</div>}
@@ -217,24 +206,6 @@ export default function PlaceList() {
       )}
       {view === "list" && totalPages > 1 && (
         <nav aria-label="페이지" className="mt-5 mb-2">
-          <style>{`
-            .pager { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:6px; }
-            .pager button {
-              min-width:40px; height:40px; padding:0 12px; border:0; border-radius:20px;
-              background:transparent; color:#495057; font-weight:500;
-              display:inline-flex; align-items:center; justify-content:center; gap:4px;
-              transition:background .15s, color .15s, transform .15s, box-shadow .15s;
-            }
-            .pager button:hover:not(:disabled):not(.on) { background:#e7f1ff; color:#0d6efd; }
-            .pager button:active:not(:disabled) { transform:scale(.94); }
-            .pager button:focus-visible { outline:2px solid #0d6efd; outline-offset:2px; }
-            .pager button.on {
-              background:linear-gradient(135deg,#0d6efd,#3d8bfd); color:#fff; font-weight:700;
-              box-shadow:0 4px 12px rgba(13,110,253,.35);
-            }
-            .pager button.edge { background:#f1f3f5; }
-            .pager button:disabled { opacity:.35; cursor:not-allowed; }
-          `}</style>
           <div className="pager">
             <button type="button" className="edge" disabled={page <= 1} onClick={() => goPage(page - 1)}>
               <i className="bi bi-chevron-left"></i>이전

@@ -13,13 +13,13 @@
 | 호출 방식 | `anthropic` SDK 직접 (`client.messages.*`) | LangChain (`create_agent`, `ChatAnthropic`) |
 | 대화 기억 | 없음. 프론트가 매번 `messages` 전체를 보냄 | `PostgresSaver`, `thread_id = trip_id` |
 | 채팅 도구 | 없음 (`plan.py`에만 `search_places` 루프) | 5개 (아래 참고) |
-| 장소 검색 | `contains(keyword)` (plan) / `/api/places/similar` (벡터) | `PGVectorStore` 의미 검색 |
+| 장소 검색 | `PGVectorStore` 의미 검색 (`search_places` 도구) | `PGVectorStore` 의미 검색 |
 | 이용정보 검색 | 장소 1개 고정 (`ask.py`) | `documents` 벡터 검색 + citations |
 | 일정 조작 | 채팅에선 불가 | `save_plan` · `change_place` · `get_trip` |
 
 ## 화면(메뉴) 정리
 
-지금 메뉴: 장소 · 일정 · 채팅 · AI플랜 · 유사도검색 · 찜. 강의 따라가며 섞여서 정리가 필요하다. `-lc`는 장소 · 일정 · 찜 3개뿐이고, 채팅은 일정 상세 화면 안의 `TripChat` 컴포넌트다.
+지금 메뉴: 장소 · 일정 · 채팅 · AI플랜 · 찜 (유사도검색 메뉴 · 화면 · `/api/places/similar`는 지웠다). 강의 따라가며 섞여서 정리가 필요하다. `-lc`는 장소 · 일정 · 찜 3개뿐이고, 채팅은 일정 상세 화면 안의 `TripChat` 컴포넌트다.
 
 **정한 것**
 - **AI플랜은 유지한다 ("만들기").** 일정이 없어도 요청 한 번으로 일정을 만들고 저장하며, 저장 전에 미리 볼 수 있다. `-lc`에는 없는 `trip-mate`만의 장점이다
@@ -33,7 +33,7 @@
   - 도구 검증: 새 `contentid`가 실제로 있는지, 대상이 있는지(`None`), 같은 날 같은 장소 중복(유니크 제약)을 한국어 에러로 돌려준다. 바꿀 대상은 `day`(또는 `position`)까지 받아 애매하지 않게 한다
 
 **정할 것**
-- 유사도검색 메뉴/화면(`Search.jsx`): 데모 화면이라 빼는 쪽으로 보고 있다. 서버의 `/api/places/similar`는 AI 도구(`search_places`)에 쓰려고 남긴다
+- ~~유사도검색 메뉴/화면(`Search.jsx`)~~: 지웠다 (서버 `/api/places/similar`도). 필요하면 나중에 다시 넣는다
 - 독립 `/chat`(일정 없는 일반 질문): 일정 채팅을 만든 뒤 필요한지 보고 정한다
 - AI플랜 프론트 `messages`에 이전 플랜(`PlanOut` JSON)을 assistant 메시지로 넣는 방식, 대화가 길어질 때 초기화 버튼
 - AI플랜 저장 후 그 일정 화면으로 이동할지
@@ -55,7 +55,7 @@
 
 ### 3. `search_places`를 의미 검색으로
 - 지금 `contains(keyword)`라 "조용한 한옥 카페" 같은 문장에 약하다
-- `/api/places/similar`의 Voyage 임베딩 + `cosine_distance` 로직을 함수로 빼서 도구에서도 쓴다
+- (끝) `search_places` 도구가 `PGVectorStore`로 의미 검색한다. `/api/places/similar`는 지웠다
 
 ### 4. `search_documents` + 출처(citations)
 - `documents`(쉬는 날 · 영업시간 · 주차)를 벡터 검색

@@ -15,7 +15,7 @@ from config import settings
 if sys.platform == 'win32':
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
-# places.embedding을 만들 때 쓴 모델과 같아야 한다 (/api/places/similar도 voyage-4-lite)
+# places.embedding을 만들 때 쓴 모델과 같아야 한다 (voyage-4-lite)
 embeddings = VoyageAIEmbeddings(model='voyage-4-lite', voyage_api_key=settings.VOYAGE_API_KEY)
 
 pg_engine = PGEngine.from_connection_string(url=settings.DB_URL)

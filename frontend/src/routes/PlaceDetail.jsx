@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, json } from "../api.js";
 import { useFavorites } from "../favorites.jsx";
-import { typeName } from "../placeTypes.js";
+import { TYPE_COLORS, typeName } from "../placeTypes.js";
 import AskPlace from "./AskPlace.jsx";
 
 function dayCount(trip) {
@@ -102,7 +102,8 @@ export default function PlaceDetail() {
       </figure>
       <div className="d-flex align-items-start justify-content-between gap-3 mt-3">
         <div>
-          <span className="badge text-bg-secondary mb-2">
+          <span className="type-sticker static" style={{ "--c": TYPE_COLORS[place.contenttypeid] }}>
+            <i></i>
             {typeName(place.contenttypeid)}
           </span>
           <h1 className="h3">{place.title}</h1>

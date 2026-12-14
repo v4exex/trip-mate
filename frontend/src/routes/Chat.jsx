@@ -41,7 +41,7 @@ function Chat() {
                         return (
                             <div key={index} className={'d-flex ' + (isUser ? 'justify-content-end' : 'justify-content-start')}>
                                 <div
-                                    className={'px-3 py-2 rounded-3 ' + (isUser ? 'text-bg-primary' : 'bg-body-secondary')}
+                                    className={'bubble px-3 py-2 ' + (isUser ? 'text-bg-primary' : 'bg-body-secondary')}
                                     style={{ maxWidth: '80%', whiteSpace: 'pre-line' }}
                                 >
                                     { message.content || (

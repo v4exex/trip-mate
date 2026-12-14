@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from deps import get_db, VoyageDep
+from deps import get_db
 from models import Favorite, Place 
 from schemas import PlaceDetail, PlaceOut, PlacePage
 
@@ -38,17 +38,6 @@ def list_places(
     ).all()
     return {"total": total, "page": page, "page_size": PAGE_SIZE, "items": items}
 
-
-@router.get('/similar', response_model=list[PlaceOut])
-def similar_places(
-    q: str,
-    voyage: VoyageDep,
-    db: Session = Depends(get_db),
-):
-    result = voyage.embed([q], model='voyage-4-lite', input_type='query')
-    query_vector = result.embeddings[0]
-
-    return db.scalars(select(Place).order_by(Place.embedding.cosine_distance(query_vector)).limit(5)).all()
 
 @router.get("/{contentid}", response_model=PlaceDetail)
 def get_place(contentid: str, db: Session = Depends(get_db)):

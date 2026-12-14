@@ -173,9 +173,9 @@ function PlanPage({ tripRaw }) {
             )}
 
             { loading && (
-                <div>
+                <div className="keyword-list" role="status">
                     { keywords.map((keyword,index) => {
-                        return <p key={index}>{ keyword } 찾는중...</p>
+                        return <span className="keyword" key={index}>{ keyword } 찾는 중…</span>
                     })}
                 </div>
             )}
