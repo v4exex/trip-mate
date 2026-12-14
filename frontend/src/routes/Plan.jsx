@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, json, planStream } from '../api.js'
 
@@ -8,6 +8,14 @@ function today() {
     const pad = (n) => String(n).padStart(2, '0')
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
+
+// 빈 화면에서 눌러 볼 수 있는 요청 예시 (누르면 입력칸에 채워진다)
+const EXAMPLES = [
+    '1박 2일 역사 여행 일정을 짜 줘',
+    '아이와 함께 가는 당일치기 코스',
+    '맛집 위주로 2박 3일',
+    '비 오는 날 실내 위주 하루 일정',
+]
 
 // 새 플랜 ↔ 고치기(?trip=)를 오가면 화면을 새로 만들어 처음 상태로 돌린다
 function Plan() {
@@ -26,6 +34,7 @@ function PlanPage({ tripRaw }) {
     const [keywords, setKeywords] = useState([])
     const [startDate, setStartDate] = useState(today())
     const [saving, setSaving] = useState(false)
+    const inputRef = useRef(null)
 
     // /plan?trip=<id> 이면 저장된 일정을 도구로 고치는 모드
     const editing = tripRaw !== null
@@ -100,154 +109,164 @@ function PlanPage({ tripRaw }) {
         }
     }
 
+    function pickExample(text) {
+        setRequest(text)
+        inputRef.current?.focus()
+    }
+
     const requests = messages.filter((m) => m.role === 'user')
 
     return (
-        <div className="container py-4" style={{ maxWidth: 800 }}>
-            <h1 className="h4 mb-4">
-                <i className="bi bi-stars text-primary me-2"></i>AI 여행 플랜
-            </h1>
+        <div className="container plan">
+            <header className="plan-head">
+                <h1>
+                    <i className="bi bi-stars"></i>AI 여행 플랜
+                </h1>
+                <p>
+                    {editing
+                        ? '저장한 일정을 말로 고쳐 보세요. 바뀐 내용은 일정에 바로 반영됩니다.'
+                        : '어떤 여행을 원하는지 적으면 날짜별 일정을 짜 드립니다. 마음에 들면 일정으로 저장하세요.'}
+                </p>
+            </header>
 
             {editing && (
-                <div className="alert alert-info d-flex justify-content-between align-items-center">
-                    <span>
+                <div className="plan-context">
+                    <i className="bi bi-pencil-square"></i>
+                    <span className="me-auto">
                         {trip ? (
-                            <>『{trip.title}』 일정을 고치는 중 · <Link to={`/trips/${trip.id}`}>일정 보기</Link></>
+                            <>
+                                <strong>{trip.title}</strong> 일정을 고치는 중입니다. <Link to={`/trips/${trip.id}`}>일정 보기</Link>
+                            </>
                         ) : (
                             (badTrip || error) ? '일정을 불러오지 못했습니다.' : '일정을 불러오는 중…'
                         )}
                     </span>
-                    <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => navigate('/plan')} disabled={loading}>
+                    <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => navigate('/plan')} disabled={loading}>
                         새 일정 만들기
                     </button>
                 </div>
             )}
 
-            <form className="card card-body mb-4" onSubmit={send}>
-                {requests.length > 0 && (
-                    <div className="small text-muted mb-2">
-                        <div className="d-flex justify-content-between align-items-center mb-1">
-                            <span>지금까지 한 요청</span>
-                            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={reset} disabled={loading}>
-                                <i className="bi bi-arrow-counterclockwise me-1"></i>새로 시작
-                            </button>
-                        </div>
-                        <ol className="mb-0 ps-3">
-                            {requests.map((m, index) => <li key={index}>{m.content}</li>)}
-                        </ol>
-                    </div>
-                )}
-                <div className="row g-2">
-                    <div className="col">
-                        <input
-                            type="text"
-                            className="form-control"
-                            aria-label="여행 요청"
-                            placeholder={editing
-                                ? '어떻게 고칠까요? (예: 둘째 날 점심만 바꿔 줘)'
-                                : plan ? '고칠 점을 입력하세요 (예: 둘째 날 점심만 바꿔 줘)' : '예: 1박 2일 역사 여행 일정을 짜 줘'}
-                            required
-                            value={request}
-                            onChange={(e) => setRequest(e.target.value)}
-                        />
-                    </div>
-                    <div className="col-auto">
-                        <button className="btn btn-primary" disabled={loading || (editing && !trip)}>
-                            {loading ? (
-                                <>
-                                    <span className="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-                                    {editing ? '고치는 중…' : '계획 짜는 중…'}
-                                </>
-                            ) : (
-                                <>
-                                    <i className="bi bi-send-fill me-1"></i>제출
-                                </>
-                            )}
+            {requests.length > 0 && (
+                <div className="plan-history">
+                    <div className="plan-history-head">
+                        <span>지금까지 한 요청</span>
+                        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={reset} disabled={loading}>
+                            <i className="bi bi-arrow-counterclockwise me-1"></i>새로 시작
                         </button>
                     </div>
+                    <ol>
+                        {requests.map((m, index) => <li key={index}>{m.content}</li>)}
+                    </ol>
                 </div>
+            )}
+
+            <form className="composer" onSubmit={send}>
+                <input
+                    ref={inputRef}
+                    type="text"
+                    aria-label="여행 요청"
+                    placeholder={editing
+                        ? '어떻게 고칠까요? (예: 둘째 날 점심만 바꿔 줘)'
+                        : plan ? '고칠 점을 입력하세요 (예: 둘째 날 점심만 바꿔 줘)' : '예: 1박 2일 역사 여행 일정을 짜 줘'}
+                    required
+                    value={request}
+                    onChange={(e) => setRequest(e.target.value)}
+                />
+                <button className="composer-send" disabled={loading || (editing && !trip)} aria-label={editing ? '고치기' : '일정 짜기'}>
+                    {loading ? (
+                        <span className="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    ) : (
+                        <i className="bi bi-arrow-up"></i>
+                    )}
+                </button>
             </form>
 
+            {!editing && !plan && !loading && requests.length === 0 && (
+                <div className="examples">
+                    {EXAMPLES.map((text) => (
+                        <button key={text} type="button" className="chip" onClick={() => pickExample(text)}>
+                            {text}
+                        </button>
+                    ))}
+                </div>
+            )}
+
             {(badTrip || error) && (
-                <div className="alert alert-danger">{badTrip ? '일정을 찾을 수 없습니다.' : error}</div>
+                <div className="alert alert-danger mt-3">{badTrip ? '일정을 찾을 수 없습니다.' : error}</div>
             )}
 
             { loading && (
-                <div className="keyword-list" role="status">
-                    { keywords.map((keyword,index) => {
-                        return <span className="keyword" key={index}>{ keyword } 찾는 중…</span>
-                    })}
+                <div className="plan-progress" role="status">
+                    <p>{editing ? '일정을 고치는 중…' : '일정을 짜는 중…'}</p>
+                    <div className="keyword-list">
+                        { keywords.map((keyword,index) => {
+                            return <span className="keyword" key={index}>{ keyword } 찾는 중…</span>
+                        })}
+                    </div>
                 </div>
             )}
 
             {editing && (changes.length > 0 || reply) && (
-                <div className="card mb-3">
-                    <div className="card-header">바뀐 내용</div>
-                    <div className="card-body">
-                        {changes.length > 0 ? (
-                            <ul className="mb-2">
-                                {changes.map((line, index) => <li key={index}>{line}</li>)}
-                            </ul>
-                        ) : (
-                            <p className="text-muted mb-2">바뀐 내용이 없습니다.</p>
-                        )}
-                        {reply && <p className="mb-0" style={{ whiteSpace: 'pre-line' }}>{reply}</p>}
-                    </div>
-                </div>
+                <section className="plan-changes">
+                    <h2 className="detail-h2">바뀐 내용</h2>
+                    {changes.length > 0 ? (
+                        <ul>
+                            {changes.map((line, index) => <li key={index}>{line}</li>)}
+                        </ul>
+                    ) : (
+                        <p className="text-muted">바뀐 내용이 없습니다.</p>
+                    )}
+                    {reply && <p className="plan-reply">{reply}</p>}
+                </section>
             )}
 
             {plan && (
-                <>
-                    <h2 className="h6 mb-3">{plan.title}</h2>
+                <div className="plan-result">
+                    <h2 className="plan-title">{plan.title}</h2>
                     {plan.days.map((day) => (
-                        <section className="card mb-3" key={day.day}>
-                            <div className="card-header">{day.day}일차</div>
-                            <ul className="list-group list-group-flush">
+                        <section className="day" key={day.day}>
+                            <h3 className="day-head">{day.day}일차</h3>
+                            <ol className="stops">
                                 {day.stops.map((stop) => (
-                                    <li className="list-group-item" key={stop.contentid}>
-                                        <div className="d-flex align-items-baseline gap-2">
-                                            <span className="badge text-bg-primary">{stop.time}</span>
-                                            <Link to={`/places/${stop.contentid}`} className="fw-bold">
-                                                {stop.title}
-                                            </Link>
+                                    <li className="stop" key={stop.contentid}>
+                                        <div className="stop-text">
+                                            <span className="stop-time">{stop.time}</span>
+                                            <Link to={`/places/${stop.contentid}`}>{stop.title}</Link>
+                                            <p className="stop-reason">{stop.reason}</p>
                                         </div>
-                                        <div className="small text-muted mt-1">{stop.reason}</div>
                                     </li>
                                 ))}
-                            </ul>
+                            </ol>
                         </section>
                     ))}
 
-                    <form className="card card-body" onSubmit={save}>
-                        <div className="row g-2 align-items-end">
-                            <div className="col">
-                                <label htmlFor="plan-start" className="form-label small">시작일</label>
-                                <input
-                                    id="plan-start"
-                                    type="date"
-                                    className="form-control"
-                                    required
-                                    value={startDate}
-                                    onChange={(e) => setStartDate(e.target.value)}
-                                />
-                            </div>
-                            <div className="col-auto">
-                                <button className="btn btn-success" disabled={saving}>
-                                    {saving ? (
-                                        <>
-                                            <span className="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-                                            저장 중…
-                                        </>
-                                    ) : (
-                                        <>
-                                            <i className="bi bi-calendar-plus me-1"></i>일정으로 저장
-                                        </>
-                                    )}
-                                </button>
-                            </div>
+                    <form className="save-bar" onSubmit={save}>
+                        <div>
+                            <label htmlFor="plan-start" className="form-label small mb-1">여행 시작일</label>
+                            <input
+                                id="plan-start"
+                                type="date"
+                                className="form-control"
+                                required
+                                value={startDate}
+                                onChange={(e) => setStartDate(e.target.value)}
+                            />
                         </div>
+                        <button className="btn btn-primary" disabled={saving}>
+                            {saving ? (
+                                <>
+                                    <span className="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                                    저장 중…
+                                </>
+                            ) : (
+                                <>
+                                    <i className="bi bi-calendar-plus me-1"></i>일정으로 저장
+                                </>
+                            )}
+                        </button>
                     </form>
-                </>
+                </div>
             )}
         </div>
     )

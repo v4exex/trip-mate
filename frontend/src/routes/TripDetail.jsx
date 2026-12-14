@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, json } from "../api.js";
+import { addDays, dayLabel, rangeLabel } from "../tripDates.js";
+import { typeName } from "../placeTypes.js";
 import TripMap from "./TripMap.jsx";
 
-// 시작일에서 n일 뒤 날짜(YYYY-MM-DD). 시간대에 흔들리지 않게 UTC로 계산한다
-function addDays(date, n) {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
+const NO_IMAGE = "/no-image.svg"; // frontend/public
 
 export default function TripDetail() {
   const { id } = useParams();
@@ -22,6 +19,7 @@ export default function TripDetail() {
   const [actionError, setActionError] = useState("");
   const [saved, setSaved] = useState(false);
   const [view, setView] = useState("list"); // "list" | "map"
+  const [editOpen, setEditOpen] = useState(false); // 일정 고치기 칸을 펼쳤는지
   const busy = useRef(false);
 
   function show(data) {
@@ -125,28 +123,94 @@ export default function TripDetail() {
 
   if (error) {
     return (
-      <div className="container py-4">
+      <div className="container trips">
         <div className="alert alert-danger">{error}</div>
         <Link to="/trips">일정 목록으로</Link>
       </div>
     );
   }
-  if (!trip) return <div className="container py-4 text-muted">불러오는 중…</div>;
+  if (!trip) return <div className="container trips text-muted">불러오는 중…</div>;
 
   return (
-    <div className="container py-4" style={{ maxWidth: view === "map" ? 1000 : 800 }}>
-      <Link to="/trips" className="small text-decoration-none">
-        <i className="bi bi-chevron-left"></i> 일정 목록
-      </Link>
-      <h1 className="h4 mt-2">{trip.title}</h1>
-      <p className="text-muted">
-        {trip.start_date} ~ {trip.end_date} · {trip.day_count}일
-      </p>
-      <Link to={`/plan?trip=${trip.id}`} className="btn btn-sm btn-outline-primary mb-3 me-2">
-        <i className="bi bi-stars me-1"></i>AI로 고치기
+    <div className={"container trips" + (view === "map" ? " trips-wide" : "")}>
+      <Link to="/trips" className="back-link">
+        <i className="bi bi-arrow-left"></i>일정 목록
       </Link>
 
-      <div className="btn-group mb-3" role="group" aria-label="보기 방식">
+      <header className="detail-head">
+        <div>
+          <h1 className="detail-title">{trip.title}</h1>
+          <p className="detail-addr">
+            <i className="bi bi-calendar3"></i>
+            {rangeLabel(trip.start_date, trip.end_date)}, {trip.day_count}일 동안 {trip.items.length}곳
+          </p>
+        </div>
+        <div className="d-flex flex-wrap gap-2">
+          <Link to={`/plan?trip=${trip.id}`} className="btn btn-primary">
+            <i className="bi bi-stars me-1"></i>AI로 고치기
+          </Link>
+          <button
+            type="button"
+            className={"btn btn-outline-secondary" + (editOpen ? " active" : "")}
+            aria-expanded={editOpen}
+            aria-controls="trip-edit"
+            onClick={() => setEditOpen((v) => !v)}
+          >
+            <i className="bi bi-pencil me-1"></i>일정 고치기
+          </button>
+        </div>
+      </header>
+
+      {editOpen && (
+        <form id="trip-edit" className="card card-body trip-edit" onSubmit={onSave}>
+          <div className="row g-2 align-items-end">
+            <div className="col-12 col-md">
+              <label className="form-label small" htmlFor="edit-title">
+                제목
+              </label>
+              <input id="edit-title" className="form-control" value={title} onChange={(e) => setTitle(e.target.value)} />
+            </div>
+            <div className="col-6 col-md-auto">
+              <label className="form-label small" htmlFor="edit-start">
+                시작일
+              </label>
+              <input
+                id="edit-start"
+                type="date"
+                className="form-control"
+                required
+                value={start}
+                onChange={(e) => setStart(e.target.value)}
+              />
+            </div>
+            <div className="col-6 col-md-auto">
+              <label className="form-label small" htmlFor="edit-end">
+                종료일
+              </label>
+              <input
+                id="edit-end"
+                type="date"
+                className="form-control"
+                required
+                value={end}
+                onChange={(e) => setEnd(e.target.value)}
+              />
+            </div>
+            <div className="col-12 col-md-auto d-flex gap-2">
+              <button type="submit" className="btn btn-primary">
+                저장
+              </button>
+              <button type="button" className="btn btn-outline-danger" onClick={onDelete}>
+                일정 삭제
+              </button>
+            </div>
+          </div>
+          {formError && <div className="alert alert-danger mt-3 mb-0">{formError}</div>}
+          {saved && <div className="alert alert-success mt-3 mb-0">저장했습니다.</div>}
+        </form>
+      )}
+
+      <div className="btn-group mb-4" role="group" aria-label="보기 방식">
         <button
           type="button"
           className={"btn btn-outline-primary" + (view === "list" ? " active" : "")}
@@ -165,92 +229,62 @@ export default function TripDetail() {
         </button>
       </div>
 
-      {view === "map" && <TripMap trip={trip} onMove={onMove} onSaveOrder={onSaveOrder} />}
-
-      {view === "list" && (
-      <>
-      <form className="card card-body mb-4" onSubmit={onSave}>
-        <h2 className="h6">일정 고치기</h2>
-        <div className="row g-2">
-          <div className="col-12">
-            <input
-              className="form-control"
-              aria-label="제목"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </div>
-          <div className="col-6">
-            <input
-              type="date"
-              className="form-control"
-              aria-label="시작일"
-              required
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
-            />
-          </div>
-          <div className="col-6">
-            <input
-              type="date"
-              className="form-control"
-              aria-label="종료일"
-              required
-              value={end}
-              onChange={(e) => setEnd(e.target.value)}
-            />
-          </div>
-          <div className="col-12 d-flex gap-2">
-            <button type="submit" className="btn btn-primary">
-              저장
-            </button>
-            <button type="button" className="btn btn-outline-danger" onClick={onDelete}>
-              삭제
-            </button>
-          </div>
-        </div>
-        {formError && <div className="alert alert-danger mt-3 mb-0">{formError}</div>}
-        {saved && <div className="alert alert-success mt-3 mb-0">저장했습니다.</div>}
-      </form>
-
       {actionError && <div className="alert alert-danger">{actionError}</div>}
 
-      {Array.from({ length: trip.day_count }, (_, i) => {
-        const day = i + 1;
-        const items = trip.items.filter((it) => it.day === day);
-        return (
-          <section className="card mb-3" key={day}>
-            <div className="card-header">
-              {day}일차 <span className="text-muted small">{addDays(trip.start_date, i)}</span>
-            </div>
-            {items.length === 0 ? (
-              <div className="card-body text-muted small">담은 장소가 없습니다.</div>
-            ) : (
-              <ul className="list-group list-group-flush">
-                {items.map((it) => (
-                  <li
-                    key={it.id}
-                    className="list-group-item d-flex justify-content-between align-items-center"
-                  >
-                    <Link to={`/places/${it.place.contentid}`}>{it.place.title}</Link>
-                    <button
-                      type="button"
-                      className="btn btn-light btn-sm rounded-circle border d-flex align-items-center justify-content-center text-danger"
-                      style={{ width: 28, height: 28 }}
-                      title="일정에서 빼기"
-                      aria-label={`${it.place.title} 일정에서 빼기`}
-                      onClick={() => onRemove(it.id)}
-                    >
-                      <i className="bi bi-dash-lg"></i>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        );
-      })}
-      </>
+      {view === "map" && <TripMap trip={trip} onMove={onMove} onSaveOrder={onSaveOrder} />}
+
+      {view === "list" &&
+        Array.from({ length: trip.day_count }, (_, i) => {
+          const day = i + 1;
+          const items = trip.items.filter((it) => it.day === day);
+          return (
+            <section className="day" key={day}>
+              <h2 className="day-head">
+                {day}일차
+                <span>{dayLabel(addDays(trip.start_date, i))}</span>
+              </h2>
+              {items.length === 0 ? (
+                <p className="day-empty">
+                  담은 장소가 없습니다. <Link to="/">장소</Link>에서 찾아 담아 보세요.
+                </p>
+              ) : (
+                <ol className="stops">
+                  {items.map((it) => (
+                    <li key={it.id} className="stop">
+                      <img
+                        className="stop-photo"
+                        src={it.place.firstimage || NO_IMAGE}
+                        alt=""
+                        loading="lazy"
+                        onError={(e) => {
+                          if (!e.currentTarget.src.endsWith(NO_IMAGE)) e.currentTarget.src = NO_IMAGE;
+                        }}
+                      />
+                      <div className="stop-text">
+                        <Link to={`/places/${it.place.contentid}`}>{it.place.title}</Link>
+                        <small>
+                          {typeName(it.place.contenttypeid)}
+                          {it.place.addr1 && `, ${it.place.addr1}`}
+                        </small>
+                      </div>
+                      <button
+                        type="button"
+                        className="stop-remove"
+                        title="일정에서 빼기"
+                        aria-label={`${it.place.title} 일정에서 빼기`}
+                        onClick={() => onRemove(it.id)}
+                      >
+                        <i className="bi bi-x-lg"></i>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          );
+        })}
+      {view === "list" && trip.items.some((it) => it.place.firstimage) && (
+        <p className="small text-muted mt-2">사진 출처: 한국관광공사</p>
       )}
     </div>
   );
