@@ -18,16 +18,21 @@ export default function Layout() {
   );
 }
 
-// 고분 세 개: 경주의 대표 풍경. 메뉴 로고와 장소 목록 맨 위 그림에 쓴다
-export function Mounds({ className }) {
+// 로고: 두 지점을 잇는 여행길
+function Logo({ className }) {
   return (
-    <svg className={className} viewBox="0 0 400 170" aria-hidden="true" focusable="false">
-      <g stroke="#171a2e" strokeWidth="3" strokeLinejoin="round">
-        <path d="M10 168 A90 105 0 0 1 190 168Z" fill="#ffc21a" />
-        <path d="M290 168 A52 72 0 0 1 394 168Z" fill="#ffffff" />
-        <path d="M120 168 A100 140 0 0 1 320 168Z" fill="#ff4d3d" />
-      </g>
-      <path d="M0 168.5H400" stroke="#171a2e" strokeWidth="3" />
+    <svg className={className} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <rect width="32" height="32" rx="10" fill="currentColor" />
+      <path
+        d="M10 22 C10 15 22 17 22 10"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeDasharray="0.1 4"
+      />
+      <circle cx="10" cy="22" r="3" fill="#fff" />
+      <circle cx="22" cy="10" r="3" fill="#fff" />
     </svg>
   );
 }
@@ -41,8 +46,8 @@ function Menu() {
       <div className="container">
         <div className="topbar-inner">
           <Link className="brand" to="/">
-            <Mounds className="brand-mark" />
-            경주 여행 도우미
+            <Logo className="brand-mark" />
+            트립메이트
           </Link>
           <nav className="dock" aria-label="메뉴">
             <ul className="dock-list">

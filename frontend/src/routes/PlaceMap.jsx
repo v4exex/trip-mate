@@ -212,11 +212,11 @@ export default function PlaceMap({ title, type }) {
               className="btn btn-sm rounded-pill d-inline-flex align-items-center gap-1 px-2 py-1"
               style={
                 on
-                  ? { background: `${color}1f`, border: `1px solid ${color}`, color: "#212529" }
+                  ? { background: `${color}33`, border: `1px solid ${color}`, color: "var(--ink)" }
                   : {
-                      background: "#f1f3f5",
-                      border: "1px solid #dee2e6",
-                      color: "#868e96",
+                      background: "transparent",
+                      border: "1px solid var(--line)",
+                      color: "var(--muted)",
                     }
               }
               aria-pressed={on}
@@ -228,7 +228,7 @@ export default function PlaceMap({ title, type }) {
                   width: 10,
                   height: 10,
                   borderRadius: "50%",
-                  background: on ? color : "#ced4da",
+                  background: on ? color : "var(--muted)",
                   display: "inline-block",
                 }}
               ></span>

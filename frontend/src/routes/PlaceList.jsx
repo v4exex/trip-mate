@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigationType, useSearchParams } from "react-router-dom";
+import { Link, useNavigationType, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
 import { TYPES, TYPE_COLORS } from "../placeTypes.js";
 import PlaceCard from "./PlaceCard.jsx";
 import PlaceMap from "./PlaceMap.jsx";
-import { Mounds } from "./Layout.jsx";
+import HeroCollage from "./HeroCollage.jsx";
 
 // 목록 상태(검색어 · 종류 · 페이지 · 보기 방식)는 주소에 둔다: /?title=한옥&type=32&page=3&view=map
 // 그래서 상세에 갔다가 뒤로 가거나 새로고침해도 그대로 돌아온다. 기본값은 주소에서 생략한다
@@ -22,6 +22,7 @@ export default function PlaceList() {
   const [title, setTitle] = useState(query.title); // 입력 중인 값 (검색을 눌러야 주소에 반영된다)
   const [type, setType] = useState(query.type);
   const [searched, setSearched] = useState(false);
+  const [heroPlaces, setHeroPlaces] = useState([]);
   const lastRequest = useRef(0);
 
   // 스크롤 위치: 목록 보기에서 스크롤할 때마다 주소(검색 조건 · 페이지)별로 sessionStorage에 적어 둔다.
@@ -89,6 +90,8 @@ export default function PlaceList() {
         setTotal(data.total);
         setPageSize(data.page_size);
         setSearched(true);
+        // 첫 화면 사진은 처음 받은 목록에서 한 번만 고른다 (검색해도 바뀌지 않게)
+        setHeroPlaces((prev) => (prev.length ? prev : data.items.filter((p) => p.firstimage).slice(0, 3)));
       })
       .catch((e) => {
         if (id !== lastRequest.current) return;
@@ -105,7 +108,8 @@ export default function PlaceList() {
 
   function goPage(pageNo) {
     update({ page: pageNo });
-    window.scrollTo({ top: 0 });
+    // 첫 화면 그림은 건너뛰고 목록 맨 위로 간다
+    document.getElementById("places")?.scrollIntoView();
   }
 
   const totalPages = Math.ceil(total / pageSize);
@@ -117,119 +121,137 @@ export default function PlaceList() {
   );
 
   return (
-    <div className="container pb-4">
+    <>
       <section className="hero">
-        <h1>천년 고도 경주,<br />어디부터 걸어 볼까요?</h1>
-        <p>마음에 드는 곳을 찜하고 일정에 담아 보세요. 일정은 AI플랜에 맡겨도 됩니다.</p>
-        <form className="input-group hero-search" onSubmit={onSubmit}>
-          <select
-            className="form-select flex-grow-0 w-auto"
-            aria-label="종류"
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-          >
-            <option value="">전체</option>
-            {Object.entries(TYPES).map(([code, name]) => (
-              <option key={code} value={code}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <input
-            type="search"
-            className="form-control"
-            placeholder="장소 이름으로 검색"
-            aria-label="장소 이름"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <button type="submit" className="btn btn-primary">
-            <i className="bi bi-search me-1"></i>검색
-          </button>
-        </form>
-        <Mounds className="hero-mounds" />
-      </section>
-      <div className="btn-group mb-3" role="group" aria-label="보기 방식">
-        <button
-          type="button"
-          className={"btn btn-outline-primary" + (view === "list" ? " active" : "")}
-          aria-pressed={view === "list"}
-          onClick={() => update({ view: "list" }, { replace: true })}
-        >
-          <i className="bi bi-list-ul me-1"></i>목록
-        </button>
-        <button
-          type="button"
-          className={"btn btn-outline-primary" + (view === "map" ? " active" : "")}
-          aria-pressed={view === "map"}
-          onClick={() => update({ view: "map" }, { replace: true })}
-        >
-          <i className="bi bi-map me-1"></i>지도
-        </button>
-      </div>
-      {view === "list" && (
-        <div className="chips">
-          <button
-            type="button"
-            className="chip"
-            aria-pressed={query.type === ""}
-            onClick={() => update({ type: "", page: 1 })}
-          >
-            모두 보기
-          </button>
-          {Object.entries(TYPES).map(([code, name]) => (
-            <button
-              key={code}
-              type="button"
-              className="chip"
-              style={{ "--c": TYPE_COLORS[code] }}
-              aria-pressed={query.type === code}
-              onClick={() => update({ type: code, page: 1 })}
-            >
-              <span className="dot"></span>
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
-      {error && <div className="alert alert-danger">{error}</div>}
-      {view === "map" && <PlaceMap title={query.title} type={query.type} />}
-      {view === "list" && searched && !error && places.length === 0 && (
-        <p className="text-muted">검색 결과가 없습니다.</p>
-      )}
-      {view === "list" && (
-        <div className="row g-3">
-          {places.map((p) => (
-            <PlaceCard key={p.contentid} place={p} />
-          ))}
-        </div>
-      )}
-      {view === "list" && totalPages > 1 && (
-        <nav aria-label="페이지" className="mt-5 mb-2">
-          <div className="pager">
-            <button type="button" className="edge" disabled={page <= 1} onClick={() => goPage(page - 1)}>
-              <i className="bi bi-chevron-left"></i>이전
-            </button>
-            {pageNumbers.map((n) => (
-              <button
-                key={n}
-                type="button"
-                className={n === page ? "on" : ""}
-                aria-current={n === page ? "page" : undefined}
-                onClick={() => n !== page && goPage(n)}
+        <div className="container hero-inner">
+          <div className="hero-copy">
+            <h1>
+              가고 싶은 곳을 모으면,
+              <br />
+              여행이 됩니다
+            </h1>
+            <p>
+              관광지와 맛집, 숙소를 찾아 찜하고, 날짜별 일정과 지도로 정리하세요. 일정 짜기는 AI플랜에 맡겨도
+              됩니다.
+            </p>
+            <form className="input-group hero-search" onSubmit={onSubmit}>
+              <select
+                className="form-select flex-grow-0 w-auto"
+                aria-label="종류"
+                value={type}
+                onChange={(e) => setType(e.target.value)}
               >
-                {n}
+                <option value="">전체</option>
+                {Object.entries(TYPES).map(([code, name]) => (
+                  <option key={code} value={code}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="search"
+                className="form-control"
+                placeholder="장소 이름으로 검색"
+                aria-label="장소 이름"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+              <button type="submit" className="btn btn-primary">
+                <i className="bi bi-search me-1"></i>검색
               </button>
-            ))}
-            <button type="button" className="edge" disabled={page >= totalPages} onClick={() => goPage(page + 1)}>
-              다음<i className="bi bi-chevron-right"></i>
+            </form>
+            <Link className="hero-plan" to="/plan">
+              <i className="bi bi-stars"></i>AI플랜으로 일정 만들기
+            </Link>
+          </div>
+          <HeroCollage places={heroPlaces} />
+        </div>
+      </section>
+      <div className="container pb-4 places" id="places">
+        <div className="places-bar">
+          <div className="btn-group" role="group" aria-label="보기 방식">
+            <button
+              type="button"
+              className={"btn btn-outline-primary" + (view === "list" ? " active" : "")}
+              aria-pressed={view === "list"}
+              onClick={() => update({ view: "list" }, { replace: true })}
+            >
+              <i className="bi bi-list-ul me-1"></i>목록
+            </button>
+            <button
+              type="button"
+              className={"btn btn-outline-primary" + (view === "map" ? " active" : "")}
+              aria-pressed={view === "map"}
+              onClick={() => update({ view: "map" }, { replace: true })}
+            >
+              <i className="bi bi-map me-1"></i>지도
             </button>
           </div>
-          <div className="text-center text-muted small mt-2">
-            {page} / {totalPages} 페이지 · 전체 {total}곳
+          {view === "list" && (
+            <div className="chips">
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={query.type === ""}
+                onClick={() => update({ type: "", page: 1 })}
+              >
+                모두 보기
+              </button>
+              {Object.entries(TYPES).map(([code, name]) => (
+                <button
+                  key={code}
+                  type="button"
+                  className="chip"
+                  style={{ "--c": TYPE_COLORS[code] }}
+                  aria-pressed={query.type === code}
+                  onClick={() => update({ type: code, page: 1 })}
+                >
+                  <span className="dot"></span>
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {error && <div className="alert alert-danger">{error}</div>}
+        {view === "map" && <PlaceMap title={query.title} type={query.type} />}
+        {view === "list" && searched && !error && places.length === 0 && (
+          <p className="text-muted">검색 결과가 없습니다.</p>
+        )}
+        {view === "list" && (
+          <div className="row g-3">
+            {places.map((p) => (
+              <PlaceCard key={p.contentid} place={p} />
+            ))}
           </div>
-        </nav>
-      )}
-    </div>
+        )}
+        {view === "list" && totalPages > 1 && (
+          <nav aria-label="페이지" className="mt-5 mb-2">
+            <div className="pager">
+              <button type="button" className="edge" disabled={page <= 1} onClick={() => goPage(page - 1)}>
+                <i className="bi bi-chevron-left"></i>이전
+              </button>
+              {pageNumbers.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={n === page ? "on" : ""}
+                  aria-current={n === page ? "page" : undefined}
+                  onClick={() => n !== page && goPage(n)}
+                >
+                  {n}
+                </button>
+              ))}
+              <button type="button" className="edge" disabled={page >= totalPages} onClick={() => goPage(page + 1)}>
+                다음<i className="bi bi-chevron-right"></i>
+              </button>
+            </div>
+            <div className="text-center text-muted small mt-2">
+              {page} / {totalPages} 페이지 · 전체 {total}곳
+            </div>
+          </nav>
+        )}
+      </div>
+    </>
   );
 }
