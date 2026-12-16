@@ -147,7 +147,7 @@ export default function PlaceList() {
               여행이 됩니다
             </h1>
             <p>
-              관광지와 맛집, 숙소를 찾아 찜하고, 날짜별 일정과 지도로 정리하세요. 일정 짜기는 AI플랜에 맡겨도
+              관광지와 맛집, 숙소를 찾아 찜하고, 날짜별 일정과 지도로 정리하세요. 일정 짜기는 AI채팅에 맡겨도
               됩니다.
             </p>
             <form className="input-group hero-search" onSubmit={onSubmit}>
@@ -177,7 +177,7 @@ export default function PlaceList() {
               </button>
             </form>
             <Link className="hero-plan" to="/plan">
-              <i className="bi bi-stars"></i>AI플랜으로 일정 만들기
+              <i className="bi bi-stars"></i>AI채팅으로 일정 만들기
             </Link>
           </div>
           <HeroCollage places={heroPlaces} />

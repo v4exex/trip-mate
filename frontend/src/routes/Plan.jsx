@@ -11,6 +11,7 @@ function today() {
 
 // 빈 화면에서 눌러 볼 수 있는 요청 예시 (누르면 입력칸에 채워진다)
 const EXAMPLES = [
+    '불국사는 몇 시까지 입장할 수 있어?',
     '1박 2일 역사 여행 일정을 짜 줘',
     '아이와 함께 가는 당일치기 코스',
     '맛집 위주로 2박 3일',
@@ -96,10 +97,17 @@ function PlanPage({ tripRaw }) {
                 setMessages([...history, { role: 'assistant', content: data.reply }])
                 setReply(data.reply)
             } else {
+                // 일정 요청이면 plan(카드), 질문이면 reply(글)가 온다
                 const data = await planStream(history, addKeyword)
-                if (!data.plan) throw new Error('플랜을 받지 못했습니다. 다시 요청해 주세요.')
-                setMessages([...history, { role: 'assistant', content: JSON.stringify(data.plan) }])
-                setPlan(data.plan)
+                if (data.plan) {
+                    setMessages([...history, { role: 'assistant', content: JSON.stringify(data.plan) }])
+                    setPlan(data.plan)
+                } else if (data.reply) {
+                    setMessages([...history, { role: 'assistant', content: data.reply }])
+                    setReply(data.reply)
+                } else {
+                    throw new Error('AI의 답을 받지 못했습니다. 다시 요청해 주세요.')
+                }
             }
             setRequest('')
         } catch (err) {
@@ -120,12 +128,12 @@ function PlanPage({ tripRaw }) {
         <div className="container plan">
             <header className="plan-head">
                 <h1>
-                    <i className="bi bi-stars"></i>AI 여행 플랜
+                    <i className="bi bi-stars"></i>AI 채팅
                 </h1>
                 <p>
                     {editing
                         ? '저장한 일정을 말로 고쳐 보세요. 바뀐 내용은 일정에 바로 반영됩니다.'
-                        : '어떤 여행을 원하는지 적으면 날짜별 일정을 짜 드립니다. 마음에 들면 일정으로 저장하세요.'}
+                        : '궁금한 점을 물어보거나, 원하는 여행을 적으면 날짜별 일정을 짜 드립니다. 일정은 마음에 들면 저장하세요.'}
                 </p>
             </header>
 
@@ -168,12 +176,12 @@ function PlanPage({ tripRaw }) {
                     aria-label="여행 요청"
                     placeholder={editing
                         ? '어떻게 고칠까요? (예: 둘째 날 점심만 바꿔 줘)'
-                        : plan ? '고칠 점을 입력하세요 (예: 둘째 날 점심만 바꿔 줘)' : '예: 1박 2일 역사 여행 일정을 짜 줘'}
+                        : plan ? '고칠 점을 입력하세요 (예: 둘째 날 점심만 바꿔 줘)' : '궁금한 점을 묻거나 일정을 요청하세요'}
                     required
                     value={request}
                     onChange={(e) => setRequest(e.target.value)}
                 />
-                <button className="composer-send" disabled={loading || (editing && !trip)} aria-label={editing ? '고치기' : '일정 짜기'}>
+                <button className="composer-send" disabled={loading || (editing && !trip)} aria-label={editing ? '고치기' : '보내기'}>
                     {loading ? (
                         <span className="spinner-border spinner-border-sm" aria-hidden="true"></span>
                     ) : (
@@ -198,7 +206,7 @@ function PlanPage({ tripRaw }) {
 
             { loading && (
                 <div className="plan-progress" role="status">
-                    <p>{editing ? '일정을 고치는 중…' : '일정을 짜는 중…'}</p>
+                    <p>{editing ? '일정을 고치는 중…' : 'AI가 답하는 중…'}</p>
                     <div className="keyword-list">
                         { keywords.map((keyword,index) => {
                             return <span className="keyword" key={index}>{ keyword } 찾는 중…</span>
@@ -218,6 +226,12 @@ function PlanPage({ tripRaw }) {
                         <p className="text-muted">바뀐 내용이 없습니다.</p>
                     )}
                     {reply && <p className="plan-reply">{reply}</p>}
+                </section>
+            )}
+
+            {!editing && reply && (
+                <section className="plan-changes">
+                    <p className="plan-reply">{reply}</p>
                 </section>
             )}
 

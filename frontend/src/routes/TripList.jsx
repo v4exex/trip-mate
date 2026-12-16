@@ -128,7 +128,7 @@ export default function TripList() {
             {formError && <div className="alert alert-danger mt-3 mb-0">{formError}</div>}
           </form>
           <Link to="/plan" className="hero-plan">
-            <i className="bi bi-stars"></i>AI플랜으로 일정 만들기
+            <i className="bi bi-stars"></i>AI채팅으로 일정 만들기
           </Link>
         </aside>
       </div>

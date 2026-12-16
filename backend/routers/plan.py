@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from typing import Literal, TypedDict
 import anthropic
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
@@ -13,7 +14,10 @@ from config import settings
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ProviderStrategy, StructuredOutputValidationError
 from langchain_anthropic import ChatAnthropic
+from langgraph.config import get_stream_writer
 from langgraph.errors import GraphRecursionError
+from langgraph.graph import END, START, StateGraph
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix='/api/plan')
 
@@ -117,7 +121,7 @@ def edit_events(trip_id, messages, checkpointer=None):
     yield sse({ 'reply': reply or '처리했습니다.' })
 
 
-def new_plan_events(body):
+def new_plan_events(messages):
     """새 플랜(PlanOut)을 만든다. 이벤트: keyword · plan · error"""
     agent = create_agent(
         model=plan_model,
@@ -130,7 +134,7 @@ def new_plan_events(body):
     plan_out = None
 
     try:
-        for kind, value in run_agent(agent, to_messages(body)):
+        for kind, value in run_agent(agent, messages):
             if kind == 'won':
                 total_won += value
             elif kind == 'plan':
@@ -156,12 +160,129 @@ def new_plan_events(body):
     yield sse({ 'plan': plan_out })
 
 
+# ---- 일정이 없는 상단 AI: 일정 요청인지 질문인지 가르는 그래프 ----
+
+ANSWER_SYSTEM = '''
+오늘은 {today}이다. 너는 여행 도우미야. 장소는 search_places로 찾은 곳만 말하고, 찾은 곳의 정보로만 답해.
+다섯 문장 이내로 답하고, 모르는 건 모른다고 말해. 일정을 짜 달라는 말이 아니면 일정을 만들지 않는다.
+'''
+
+INTENT_PROMPT = '''다음 대화에서 사용자의 마지막 요청을 둘 중 하나로 가른다.
+- 일정: 날짜별 여행 일정(코스)을 새로 만들어 달라거나, 앞서 만든 일정을 고쳐 달라는 요청
+- 질문: 장소 추천 · 정보 · 이용 질문 · 인사 같은 그 밖의 모든 말
+애매하면 질문으로 가른다.
+
+대화:
+'''
+
+
+class Intent(BaseModel):
+    kind: Literal['일정', '질문'] = Field(description='마지막 요청의 종류')
+
+
+classifier = model.with_structured_output(Intent)
+
+
+def transcript(messages, limit=6):
+    """분류에 줄 최근 대화. 앞서 만든 일정(JSON)은 길어서 한 줄로 줄인다."""
+    lines = []
+    for m in messages[-limit:]:
+        who = '사용자' if m['role'] == 'user' else 'AI'
+        text = '(일정을 만들어 줌)' if m['content'].lstrip().startswith('{') else m['content'][:300]
+        lines.append(f'{who}: {text}')
+    return '\n'.join(lines)
+
+
+class AssistantState(TypedDict):
+    messages: list
+    kind: str
+
+
+def classify(state: AssistantState):
+    try:
+        result = classifier.invoke(INTENT_PROMPT + transcript(state['messages']))
+    except anthropic.APIError as e:
+        print('분류 API 오류', e)
+        get_stream_writer()(sse({ 'error': 'AI 요청에 실패했습니다. 잠시 뒤 다시 시도해 주세요.' }))
+        return { 'kind': '오류' }
+    kind = result.kind if result else '질문'  # 분류를 못 받으면 질문으로 (일정을 괜히 만들지 않는다)
+    print('분류:', kind)
+    return { 'kind': kind }
+
+
+def answer_events(messages):
+    """질문에 글로 답한다. 이벤트: keyword · reply · error"""
+    agent = create_agent(
+        model=model,
+        tools=[search_places_tool],
+        system_prompt=ANSWER_SYSTEM.format(today=date.today()),
+    )
+    total_won = 0
+    reply = ''
+
+    try:
+        for kind, value in run_agent(agent, messages):
+            if kind == 'won':
+                total_won += value
+            elif kind == 'reply':
+                reply = value
+            elif kind == 'keyword':
+                yield sse({ 'keyword': value })
+    except GraphRecursionError:
+        reply = '장소를 너무 많이 찾다가 멈췄습니다. 질문을 줄여 다시 해 주세요.'
+    except anthropic.APIError as e:
+        print('answer API 오류', e)
+        yield sse({ 'error': 'AI 요청에 실패했습니다. 잠시 뒤 다시 시도해 주세요.' })
+        return
+
+    print('answer', round(total_won, 2), '원')
+    yield sse({ 'reply': reply or '답을 받지 못했습니다. 다시 물어봐 주세요.' })
+
+
+def forward(events):
+    """노드 안에서 만든 SSE 글을 그래프 스트림(custom)으로 내보낸다."""
+    writer = get_stream_writer()
+    for line in events:
+        writer(line)
+
+
+def plan_node(state: AssistantState):
+    forward(new_plan_events(state['messages']))
+    return {}
+
+
+def answer_node(state: AssistantState):
+    forward(answer_events(state['messages']))
+    return {}
+
+
+def route_by_kind(state: AssistantState):
+    return state['kind']
+
+
+builder = StateGraph(AssistantState)
+builder.add_node('classify', classify)
+builder.add_node('plan', plan_node)
+builder.add_node('answer', answer_node)
+builder.add_edge(START, 'classify')
+builder.add_conditional_edges('classify', route_by_kind, { '일정': 'plan', '질문': 'answer', '오류': END })
+builder.add_edge('plan', END)
+builder.add_edge('answer', END)
+assistant_graph = builder.compile()
+
+
+def assistant_events(messages):
+    """일정이 없는 AI 대화. 일정 요청이면 플랜(plan), 아니면 글 답(reply)을 보낸다."""
+    for line in assistant_graph.stream({ 'messages': messages, 'kind': '' }, stream_mode='custom'):
+        yield line
+
+
 @router.post('')
 def plan(body: PlanIn, db: SessionDep):
     if body.trip_id is not None:
         trips.get_trip_or_404(db, body.trip_id)  # 없는 일정이면 스트림을 시작하기 전에 404
         return StreamingResponse(edit_events(body.trip_id, to_messages(body)), media_type='text/event-stream')
-    return StreamingResponse(new_plan_events(body), media_type='text/event-stream')
+    return StreamingResponse(assistant_events(to_messages(body)), media_type='text/event-stream')
 
 
 MAX_DAYS = 366

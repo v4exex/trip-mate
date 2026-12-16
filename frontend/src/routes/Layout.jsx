@@ -4,8 +4,7 @@ import { FavoritesProvider, useFavorites } from "../favorites.jsx";
 const MENUS = [
   { to: "/", label: "장소", icon: "bi-geo-alt", match: (p) => p === "/" || p.startsWith("/places") },
   { to: "/trips", label: "일정", icon: "bi-calendar2-week", match: (p) => p.startsWith("/trips") },
-  { to: "/chat", label: "채팅", icon: "bi-chat-dots", match: (p) => p.startsWith("/chat") },
-  { to: "/plan", label: "AI플랜", icon: "bi-stars", match: (p) => p.startsWith("/plan") },
+  { to: "/plan", label: "AI채팅", icon: "bi-stars", match: (p) => p.startsWith("/plan") },
   { to: "/favorites", label: "찜", icon: "bi-heart", match: (p) => p.startsWith("/favorites") },
 ];
 
