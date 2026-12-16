@@ -58,7 +58,7 @@ export async function chatStream(messages, onText) {
 }
 
 // tripId가 있으면 그 일정을 도구로 고친다 (onChanged: 바뀐 내용 한 줄마다 부른다)
-// → { plan, reply } 새 플랜이면 plan, 고치기면 reply
+// → { plan, reply, places } 새 플랜이면 plan, 고치기면 reply, 질문 답이면 reply + 답에 나온 우리 데이터 장소 places
 // onText(글 조각) · onReset(): 질문 답이 글자 단위로 오고, 도구를 부르기 전 군말은 지우라고 reset이 온다
 export async function planStream(messages, onKeyword, tripId = null, onChanged = () => {}, onText = () => {}, onReset = () => {}) {
   const body = { messages: messages }
@@ -88,6 +88,7 @@ export async function planStream(messages, onKeyword, tripId = null, onChanged =
   let buffer = ''
   let plan = null
   let reply = null
+  let places = []  // 답에 나온 우리 데이터 장소 [{contentid, title, match}]
 
   while (true) {
     const { done, value } = await reader.read()
@@ -129,6 +130,10 @@ export async function planStream(messages, onKeyword, tripId = null, onChanged =
           reply = data.reply
         }
 
+        if (data.places) {
+          places = data.places
+        }
+
         if (data.error) {
           throw new Error(data.error)  // Plan.jsx가 빨간 알림으로 보인다
         }
@@ -136,7 +141,7 @@ export async function planStream(messages, onKeyword, tripId = null, onChanged =
     }
   }
 
-  return { plan, reply }
+  return { plan, reply, places }
 }
 
 // 서버가 보내는 SSE(data: {...}\n\n)를 읽어, 한 덩어리마다 onData(객체)를 부른다

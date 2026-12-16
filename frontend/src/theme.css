@@ -1831,3 +1831,24 @@ h1 > .bi:first-child {
   margin-top: 0;
   padding: 1rem 1.25rem;
 }
+
+/* AI 답 아래: 답에 나온 우리 데이터 장소 링크 */
+.plan-reply a {
+  color: var(--accent);
+  font-weight: 700;
+}
+.plan-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+  margin: 0.9rem 0 0;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.plan-sources a.chip {
+  color: var(--ink);
+  text-decoration: none;
+}

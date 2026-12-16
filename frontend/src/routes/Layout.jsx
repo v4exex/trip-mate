@@ -1,4 +1,5 @@
 import { Link, Outlet, useLocation } from "react-router-dom";
+import { ChatProvider } from "../chat.jsx";
 import { FavoritesProvider, useFavorites } from "../favorites.jsx";
 
 const MENUS = [
@@ -11,8 +12,10 @@ const MENUS = [
 export default function Layout() {
   return (
     <FavoritesProvider>
-      <Menu />
-      <Outlet />
+      <ChatProvider>
+        <Menu />
+        <Outlet />
+      </ChatProvider>
     </FavoritesProvider>
   );
 }

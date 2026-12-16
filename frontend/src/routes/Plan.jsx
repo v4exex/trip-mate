@@ -1,12 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, json, planStream } from '../api.js'
+import { useChat, useChatState } from '../chat.jsx'
 
 // 오늘 날짜를 내 컴퓨터 시간대 기준 YYYY-MM-DD로
 function today() {
     const d = new Date()
     const pad = (n) => String(n).padStart(2, '0')
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+// 답 글에서 우리 데이터 장소의 이름을 장소 상세 링크로 바꿔 보인다 (places: [{contentid, match}])
+function LinkedText({ text, places }) {
+    if (!places.length) return text
+    const names = [...new Set(places.map((p) => p.match))].sort((a, b) => b.length - a.length)
+    const escape = (n) => n.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&')
+    const pattern = new RegExp(`(${names.map(escape).join('|')})`)
+    return text.split(pattern).map((part, i) => {
+        const place = places.find((p) => p.match === part)
+        return place ? <Link key={i} to={`/places/${place.contentid}`}>{part}</Link> : part
+    })
 }
 
 // 빈 화면에서 눌러 볼 수 있는 요청 예시 (누르면 입력칸에 채워진다)
@@ -27,22 +40,21 @@ function Plan() {
 
 function PlanPage({ tripRaw }) {
     const navigate = useNavigate()
-    const [request, setRequest] = useState('')
-    const [messages, setMessages] = useState([])  // 대화 기억: 새로고침하면 사라진다
-    const [plan, setPlan] = useState(null)
-    const [loading, setLoading] = useState(false)
-    const [error, setError] = useState('')
-    const [keywords, setKeywords] = useState([])
+    // 새 일정 · 질문은 Layout의 ChatProvider 상태(탭을 옮겨도 남는다), 고치기(?trip=)는 이 화면만의 상태
+    const shared = useChat()
+    const local = useChatState()
+    const editing = tripRaw !== null
+    const {
+        request, setRequest, messages, setMessages, plan, setPlan, loading, setLoading, error, setError,
+        keywords, setKeywords, changes, setChanges, reply, setReply, replyPlaces, setReplyPlaces,
+    } = editing ? local : shared
     const [startDate, setStartDate] = useState(today())
     const [saving, setSaving] = useState(false)
     const inputRef = useRef(null)
 
     // /plan?trip=<id> 이면 저장된 일정을 도구로 고치는 모드
-    const editing = tripRaw !== null
     const badTrip = editing && !/^\d+$/.test(tripRaw)  // 숫자가 아닌 주소
     const [trip, setTrip] = useState(null)  // 고치는 중인 일정
-    const [changes, setChanges] = useState([])  // 이번 요청으로 바뀐 내용
-    const [reply, setReply] = useState('')  // AI의 글 답
 
     useEffect(() => {
         if (!editing || badTrip) return
@@ -61,6 +73,7 @@ function PlanPage({ tripRaw }) {
         setError('')
         try {
             const trip = await api('/api/plan/save', json('POST', { start_date: startDate, plan }))
+            reset()  // 저장했으므로 대화를 비운다 (돌아왔을 때 같은 카드로 또 저장하지 않게)
             navigate(goMap ? `/trips/${trip.id}?view=map` : `/trips/${trip.id}`)
         } catch (err) {
             setError(err.message)
@@ -76,6 +89,7 @@ function PlanPage({ tripRaw }) {
         setKeywords([])
         setChanges([])
         setReply('')
+        setReplyPlaces([])
     }
 
     async function send(e) {
@@ -86,6 +100,7 @@ function PlanPage({ tripRaw }) {
         setKeywords([])
         setChanges([])
         setReply('')
+        setReplyPlaces([])
 
         // 실패하면 messages · plan은 그대로 두어 같은 요청을 다시 보낼 수 있다
         const history = [...messages, { role: 'user', content: request }]
@@ -111,6 +126,7 @@ function PlanPage({ tripRaw }) {
                 } else if (data.reply) {
                     setMessages([...history, { role: 'assistant', content: data.reply }])
                     setReply(data.reply)
+                    setReplyPlaces(data.places)
                 } else {
                     throw new Error('AI의 답을 받지 못했습니다. 다시 요청해 주세요.')
                 }
@@ -237,7 +253,15 @@ function PlanPage({ tripRaw }) {
 
             {!editing && reply && (
                 <section className="plan-changes">
-                    <p className="plan-reply">{reply}</p>
+                    <p className="plan-reply"><LinkedText text={reply} places={replyPlaces} /></p>
+                    {replyPlaces.length > 0 && (
+                        <p className="plan-sources">
+                            <i className="bi bi-link-45deg"></i>우리 데이터에 있는 장소:
+                            {replyPlaces.map((p) => (
+                                <Link key={p.contentid} to={`/places/${p.contentid}`} className="chip">{p.title}</Link>
+                            ))}
+                        </p>
+                    )}
                 </section>
             )}
 

@@ -155,3 +155,48 @@ def test_질문_답은_text_이벤트로_흘러나온다(monkeypatch):
         'data: {"text": "9시에 엽니다."}',
         'data: {"reply": "불국사는 9시에 엽니다."}',
     ]
+
+
+# ---- 답에 나온 우리 데이터 장소 (places 이벤트) ----
+
+def found_json(*titles):
+    import json
+    return json.dumps([{'contentid': str(100 + i), 'title': t} for i, t in enumerate(titles)], ensure_ascii=False)
+
+
+def test_답에_이름이_나온_장소만_골라_글에_나온_순서로_준다():
+    found = [found_json('강계봉진막국수', '금계닭갈비', '안 나온 집')]
+    reply = '금계닭갈비가 좋고, 강계봉진막국수도 인기입니다.'
+    assert plan_router.mentioned_places(found, reply) == [
+        {'contentid': '101', 'title': '금계닭갈비', 'match': '금계닭갈비'},
+        {'contentid': '100', 'title': '강계봉진막국수', 'match': '강계봉진막국수'},
+    ]
+
+
+def test_괄호를_뗀_이름으로도_찾고_같은_장소는_한_번만():
+    found = [found_json('경주 불국사 [유네스코 세계유산]'), found_json('경주 불국사 [유네스코 세계유산]')]
+    got = plan_router.mentioned_places(found, '경주 불국사는 9시에 엽니다. 경주 불국사 추천!')
+    assert got == [{'contentid': '100', 'title': '경주 불국사 [유네스코 세계유산]', 'match': '경주 불국사'}]
+
+
+def test_깨진_결과나_빈_이름은_건너뛴다():
+    found = ['오류: 검색 실패', '{"a": 1}', found_json('')]
+    assert plan_router.mentioned_places(found, '아무 말') == []
+
+
+def test_질문_답에_places_이벤트가_reply_앞에_온다(monkeypatch):
+    class Agent(FakeAgent):
+        def stream(self, inputs, context=None, config=None, stream_mode=None):
+            yield from super().stream(inputs, context, config, stream_mode)
+
+    # 도구 결과(tool 메시지)를 끼워 넣은 가짜 흐름: 찾은 장소의 이름이 최종 답에 나온다
+    def stream(self, inputs, context=None, config=None, stream_mode=None):
+        yield 'updates', {'tools': {'messages': [SimpleNamespace(type='tool', name='search_places', content=found_json('불국사'))]}}
+        yield 'messages', (token('불국사는 '), {'langgraph_node': 'model'})
+        yield 'updates', {'model': {'messages': [ai('불국사는 9시에 엽니다.')]}}
+
+    monkeypatch.setattr(FakeAgent, 'stream', stream)
+    monkeypatch.setattr(plan_router, 'create_agent', lambda **kwargs: FakeAgent())
+    lines = events(''.join(plan_router.answer_events([user('불국사 몇 시?')])))
+    assert lines[-2] == 'data: {"places": [{"contentid": "100", "title": "불국사", "match": "불국사"}]}'
+    assert lines[-1] == 'data: {"reply": "불국사는 9시에 엽니다."}'

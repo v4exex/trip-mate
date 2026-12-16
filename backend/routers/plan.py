@@ -1,4 +1,6 @@
 from datetime import date, timedelta
+import json
+import re
 from typing import Literal, TypedDict
 import anthropic
 from fastapi import APIRouter, HTTPException
@@ -98,6 +100,8 @@ def run_agent(agent, messages, context=None, thread_id=None, stream_text=False):
                     if not message.tool_calls:
                         yield 'reply', message.text
                 elif message.type == 'tool':
+                    if stream_text and message.name == 'search_places':  # 답에 우리 데이터 장소 링크를 붙이려고 찾은 결과를 넘긴다
+                        yield 'found', message.content
                     if message.name in CHANGING_TOOLS and not message.content.startswith('오류'):
                         yield 'changed', message.content
             if update.get('structured_response') is not None:  # response_format을 준 에이전트의 최종 결과
@@ -231,6 +235,32 @@ def classify(state: AssistantState):
     return { 'kind': kind }
 
 
+def base_title(title):
+    """'경주 불국사 [유네스코 세계유산]' → '경주 불국사', '나주집 (본점)' → '나주집' (답에 괄호 없이 쓰는 이름과 맞추려고)"""
+    return re.sub(r'\s*[\[(][^\])]*[\])]', '', title).strip()
+
+
+def mentioned_places(found, reply):
+    """search_places로 찾은 장소 중 이름이 답 글에 나온 것만 → [{contentid, title, match}]
+    match는 글에 실제로 나온 이름(괄호를 뗀 이름일 수 있다). 글에 나온 순서대로, 같은 장소는 한 번만"""
+    seen = {}
+    for content in found:
+        try:
+            places = json.loads(content)
+        except (TypeError, ValueError):
+            continue
+        for place in places if isinstance(places, list) else []:
+            if not isinstance(place, dict) or 'contentid' not in place or 'title' not in place:
+                continue
+            for name in (place['title'], base_title(place['title'])):
+                at = reply.find(name) if name else -1
+                if at >= 0:
+                    if place['contentid'] not in seen or at < seen[place['contentid']][0]:
+                        seen[place['contentid']] = (at, {'contentid': place['contentid'], 'title': place['title'], 'match': name})
+                    break
+    return [item for _, item in sorted(seen.values(), key=lambda v: v[0])]
+
+
 def answer_events(messages):
     """질문에 글로 답한다. 이벤트: keyword · reply · error"""
     agent = create_agent(
@@ -240,11 +270,14 @@ def answer_events(messages):
     )
     total_won = 0
     reply = ''
+    found = []  # search_places가 돌려준 결과 (JSON 글)
 
     try:
         for kind, value in run_agent(agent, messages, stream_text=True):
             if kind == 'won':
                 total_won += value
+            elif kind == 'found':
+                found.append(value)
             elif kind == 'reply':
                 reply = value
             elif kind == 'keyword':
@@ -261,6 +294,9 @@ def answer_events(messages):
         return
 
     print('answer', round(total_won, 2), '원')
+    places = mentioned_places(found, reply)
+    if places:  # 답에 나온 장소 중 우리 데이터에 있는 것 (화면이 링크로 바꾼다)
+        yield sse({ 'places': places })
     yield sse({ 'reply': reply or '답을 받지 못했습니다. 다시 물어봐 주세요.' })
 
 
