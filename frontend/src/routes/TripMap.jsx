@@ -77,7 +77,7 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
   const [moveError, setMoveError] = useState("");
   const [moveInfo, setMoveInfo] = useState("");
   const [home, setHome] = useState(loadHome); // 집 { address, lat, lng } | null
-  const [goHome, setGoHome] = useState(() => !!loadHome()); // 마지막 날 집으로 돌아가기 (저장된 집이 있으면 처음부터 켠다)
+  const [goHome, setGoHome] = useState(false); // 마지막 날 집으로 돌아가기 (집이 멀면 지도가 너무 줄어들어서 처음에는 끈다. 집 주소는 저장돼 있어 체크만 하면 쓴다)
   const [homeInput, setHomeInput] = useState("");
   const [editingHome, setEditingHome] = useState(false);
   const [homeError, setHomeError] = useState("");
