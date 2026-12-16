@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, json } from "../api.js";
 import { addDays, dayLabel, rangeLabel } from "../tripDates.js";
 import { typeName } from "../placeTypes.js";
@@ -19,7 +19,8 @@ export default function TripDetail() {
   const [formError, setFormError] = useState("");
   const [actionError, setActionError] = useState("");
   const [saved, setSaved] = useState(false);
-  const [view, setView] = useState("list"); // "list" | "map"
+  const [params] = useSearchParams();
+  const [view, setView] = useState(params.get("view") === "map" ? "map" : "list"); // "list" | "map" (/trips/1?view=map이면 지도로 연다)
   const [editOpen, setEditOpen] = useState(false); // 제목 · 날짜 수정 칸을 펼쳤는지
   const [reload, setReload] = useState(0); // 값이 바뀌면 일정을 다시 불러온다 (AI가 일정을 바꿨을 때)
   const busy = useRef(false);
@@ -150,12 +151,15 @@ export default function TripDetail() {
         <div className="d-flex flex-wrap gap-2">
           <button
             type="button"
-            className={"btn btn-outline-secondary" + (editOpen ? " active" : "")}
+            className={"btn btn-outline-sky" + (editOpen ? " active" : "")}
             aria-expanded={editOpen}
             aria-controls="trip-edit"
             onClick={() => setEditOpen((v) => !v)}
           >
             <i className="bi bi-pencil me-1"></i>제목 · 날짜 수정
+          </button>
+          <button type="button" className="btn btn-outline-danger btn-delete" onClick={onDelete}>
+            <i className="bi bi-trash me-1"></i>일정 삭제
           </button>
         </div>
       </header>
@@ -198,9 +202,6 @@ export default function TripDetail() {
             <div className="col-12 col-md-auto d-flex gap-2">
               <button type="submit" className="btn btn-primary">
                 저장
-              </button>
-              <button type="button" className="btn btn-outline-danger" onClick={onDelete}>
-                일정 삭제
               </button>
             </div>
           </div>

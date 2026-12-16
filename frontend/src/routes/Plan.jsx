@@ -53,14 +53,15 @@ function PlanPage({ tripRaw }) {
         return () => { cancelled = true }
     }, [editing, badTrip, tripRaw])
 
-    async function save(e) {
+    // goMap이면 저장한 뒤 그 일정의 동선 지도로 간다 (도로 거리 기준 추천 순서는 거기서 본다)
+    async function save(e, goMap = false) {
         e.preventDefault()
         if (saving) return
         setSaving(true)
         setError('')
         try {
             const trip = await api('/api/plan/save', json('POST', { start_date: startDate, plan }))
-            navigate(`/trips/${trip.id}`)
+            navigate(goMap ? `/trips/${trip.id}?view=map` : `/trips/${trip.id}`)
         } catch (err) {
             setError(err.message)
             setSaving(false)
@@ -272,19 +273,36 @@ function PlanPage({ tripRaw }) {
                                 onChange={(e) => setStartDate(e.target.value)}
                             />
                         </div>
-                        <button className="btn btn-primary" disabled={saving}>
-                            {saving ? (
-                                <>
-                                    <span className="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-                                    저장 중…
-                                </>
-                            ) : (
-                                <>
-                                    <i className="bi bi-calendar-plus me-1"></i>일정으로 저장
-                                </>
-                            )}
-                        </button>
+                        <div className="save-actions">
+                            <button className="btn btn-primary" disabled={saving}>
+                                {saving ? (
+                                    <>
+                                        <span className="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                                        저장 중…
+                                    </>
+                                ) : (
+                                    <>
+                                        <i className="bi bi-calendar-plus me-1"></i>일정으로 저장
+                                    </>
+                                )}
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-sky"
+                                disabled={saving}
+                                onClick={(e) => save(e, true)}
+                            >
+                                <i className="bi bi-signpost-split me-1"></i>일정 저장하고 동선 지도 보기
+                            </button>
+                        </div>
                     </form>
+                    <p className="plan-note">
+                        <i className="bi bi-info-circle-fill"></i>
+                        <span>
+                            장소 순서는 <strong>직선거리 기준</strong>으로 정렬했습니다. 도로 거리 기준으로 더 짧은 순서가
+                            있는지는 저장한 뒤 <strong>동선 지도</strong>에서 확인하고, 추천 순서로 바꿀 수 있습니다.
+                        </span>
+                    </p>
                 </div>
             )}
         </div>

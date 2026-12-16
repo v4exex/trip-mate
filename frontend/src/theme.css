@@ -533,6 +533,11 @@ h1 > .bi:first-child {
   --bs-btn-active-bg: #cd2b31;
   --bs-btn-active-border-color: #cd2b31;
 }
+/* 삭제 버튼: 하트 버튼과 달리 테두리도 빨강 (회색 테두리가 기본이다) */
+.btn-outline-danger.btn-delete {
+  --bs-btn-border-color: #cd2b31;
+  --bs-btn-hover-border-color: #cd2b31;
+}
 .btn-outline-danger[aria-pressed="true"] {
   border-color: var(--heart);
   background: var(--heart);
@@ -1607,6 +1612,68 @@ h1 > .bi:first-child {
   .save-bar {
     bottom: 88px;
   }
+}
+.save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-left: auto; /* 버튼들은 오른쪽 끝에 붙는다 */
+}
+.save-actions .btn {
+  padding-inline: 1.25rem;
+  border-radius: 999px;
+  font-weight: 700;
+}
+/* 파란색 버튼 (동선 지도로 가는 보조 행동): 주황 주 버튼처럼 채운 바탕에 흰 글씨 */
+.btn-sky {
+  border: 1px solid #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+.btn-sky:hover,
+.btn-sky:focus-visible {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: #fff;
+}
+.btn-sky:active {
+  border-color: #1e40af !important;
+  background: #1e40af !important;
+  color: #fff !important;
+}
+.btn-sky:disabled {
+  opacity: 0.6;
+}
+/* 파란 테두리 버튼 (수정 같은 중립 행동): 삭제(빨강)와 나란히 둬도 색이 구분된다 */
+.btn-outline-sky {
+  border: 1px solid #2563eb;
+  background: #fff;
+  color: #2563eb;
+}
+.btn-outline-sky:hover,
+.btn-outline-sky:focus-visible,
+.btn-outline-sky.active {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+/* 저장 줄 아래 안내: 눈에 띄게 연한 강조색 상자 */
+.plan-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin: 0.9rem 0 0;
+  padding: 0.85rem 1.1rem;
+  border-radius: 14px;
+  background: var(--accent-tint);
+  color: var(--ink);
+  font-size: 0.93rem;
+  line-height: 1.6;
+}
+.plan-note .bi {
+  flex: none;
+  margin-top: 0.2rem;
+  color: var(--accent);
 }
 .keyword-list {
   display: flex;
