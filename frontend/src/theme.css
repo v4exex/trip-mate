@@ -1258,6 +1258,70 @@ h1 > .bi:first-child {
   background: #fdecec;
   color: #cd2b31;
 }
+/* 일정 상세 목록: 끌어서 순서 바꾸기 */
+.stop-drag {
+  cursor: grab;
+  border-top: 3px solid transparent;
+}
+.stop-drag.dragging {
+  opacity: 0.4;
+}
+.stop-drag.over {
+  border-top-color: var(--accent);
+}
+.stop-grip {
+  flex: none;
+  color: var(--muted);
+  font-size: 1.15rem;
+}
+.stop-move {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--soft);
+}
+.stop-move button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+.stop-move button + button {
+  border-top: 1px solid var(--line); /* 위/아래 사이 가는 선 (동선 지도와 같다) */
+}
+.stop-move button:hover:not(:disabled) {
+  background: #fff;
+  color: var(--accent);
+}
+.stop-move button:disabled {
+  opacity: 0.35;
+}
+.stop-end,
+.day-drop {
+  padding: 0.6rem 1rem;
+  border: 2px dashed #d0d5dd;
+  border-radius: 14px;
+  color: var(--muted);
+  text-align: center;
+}
+.stop-end {
+  margin: 0.4rem 0 0 2.75rem;
+  font-size: 0.9rem;
+}
+.stop-end.over,
+.day-drop.over {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 @media (max-width: 575.98px) {
   .stop-photo {
     width: 56px;

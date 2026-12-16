@@ -24,6 +24,9 @@ export default function TripDetail() {
   const [editOpen, setEditOpen] = useState(false); // 제목 · 날짜 수정 칸을 펼쳤는지
   const [reload, setReload] = useState(0); // 값이 바뀌면 일정을 다시 불러온다 (AI가 일정을 바꿨을 때)
   const busy = useRef(false);
+  const [drag, setDrag] = useState(null); // 끌고 있는 장소 { id: 담은 항목 번호, day }
+  const [over, setOver] = useState(null); // 놓을 자리 { day, beforeId(그 항목 앞, null이면 그 일차 맨 끝) }
+  const [moveError, setMoveError] = useState("");
 
   function show(data) {
     setTrip(data);
@@ -107,6 +110,16 @@ export default function TripDetail() {
       .finally(() => {
         busy.current = false;
       });
+  }
+
+  // 장소를 day일차의 beforeId 항목 앞(null이면 맨 끝)으로 옮기고 서버에 바로 저장한다 (끌어 놓기 · 위/아래 버튼)
+  async function doMove(itemId, day, beforeId) {
+    setDrag(null);
+    setOver(null);
+    setMoveError("");
+    if (beforeId === itemId) return;
+    const message = await onMove(itemId, day, beforeId);
+    if (message) setMoveError(message);
   }
 
   // 그 일차의 순서를 itemIds대로 저장한다 (동선 지도의 "추천 순서 저장"). 성공하면 "", 실패하면 오류 글
@@ -245,41 +258,122 @@ export default function TripDetail() {
                 {day}일차
                 <span>{dayLabel(addDays(trip.start_date, i))}</span>
               </h2>
+              {moveError && i === 0 && <div className="alert alert-danger py-2">{moveError}</div>}
               {items.length === 0 ? (
-                <p className="day-empty">
-                  담은 장소가 없습니다. <Link to="/">장소</Link>에서 찾아 담아 보세요.
+                <p
+                  className={"day-empty" + (drag ? " day-drop" : "") + (over && over.day === day ? " over" : "")}
+                  onDragOver={(e) => {
+                    if (!drag) return;
+                    e.preventDefault();
+                    if (!over || over.day !== day) setOver({ day, beforeId: null });
+                  }}
+                  onDrop={(e) => {
+                    if (!drag) return;
+                    e.preventDefault();
+                    doMove(drag.id, day, null);
+                  }}
+                >
+                  {drag ? `여기에 놓으면 ${day}일차에 담깁니다` : (
+                    <>
+                      담은 장소가 없습니다. <Link to="/">장소</Link>에서 찾아 담아 보세요.
+                    </>
+                  )}
                 </p>
               ) : (
                 <ol className="stops">
-                  {items.map((it) => (
-                    <li key={it.id} className="stop">
-                      <img
-                        className="stop-photo"
-                        src={it.place.firstimage || NO_IMAGE}
-                        alt=""
-                        loading="lazy"
-                        onError={(e) => {
-                          if (!e.currentTarget.src.endsWith(NO_IMAGE)) e.currentTarget.src = NO_IMAGE;
+                  {items.map((it, k) => {
+                    const overHere = over && over.day === day && over.beforeId === it.id;
+                    return (
+                      <li
+                        key={it.id}
+                        className={"stop stop-drag" + (overHere ? " over" : "") + (drag && drag.id === it.id ? " dragging" : "")}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", String(it.id));
+                          setDrag({ id: it.id, day });
+                          setMoveError("");
                         }}
-                      />
-                      <div className="stop-text">
-                        <Link to={`/places/${it.place.contentid}`}>{it.place.title}</Link>
-                        <small>
-                          {typeName(it.place.contenttypeid)}
-                          {it.place.addr1 && `, ${it.place.addr1}`}
-                        </small>
-                      </div>
-                      <button
-                        type="button"
-                        className="stop-remove"
-                        title="일정에서 빼기"
-                        aria-label={`${it.place.title} 일정에서 빼기`}
-                        onClick={() => onRemove(it.id)}
+                        onDragEnd={() => {
+                          setDrag(null);
+                          setOver(null);
+                        }}
+                        onDragOver={(e) => {
+                          if (!drag || drag.id === it.id) return;
+                          e.preventDefault();
+                          if (!over || over.day !== day || over.beforeId !== it.id) setOver({ day, beforeId: it.id });
+                        }}
+                        onDrop={(e) => {
+                          if (!drag) return;
+                          e.preventDefault();
+                          doMove(drag.id, day, it.id);
+                        }}
                       >
-                        <i className="bi bi-x-lg"></i>
-                      </button>
+                        <img
+                          className="stop-photo"
+                          src={it.place.firstimage || NO_IMAGE}
+                          alt=""
+                          loading="lazy"
+                          draggable={false}
+                          onError={(e) => {
+                            if (!e.currentTarget.src.endsWith(NO_IMAGE)) e.currentTarget.src = NO_IMAGE;
+                          }}
+                        />
+                        <div className="stop-text">
+                          <Link to={`/places/${it.place.contentid}`} draggable={false}>{it.place.title}</Link>
+                          <small>
+                            {typeName(it.place.contenttypeid)}
+                            {it.place.addr1 && `, ${it.place.addr1}`}
+                          </small>
+                        </div>
+                        <div className="stop-move" role="group" aria-label={`${it.place.title} 순서 바꾸기`}>
+                          <button
+                            type="button"
+                            title="위로"
+                            aria-label={`${it.place.title} 위로`}
+                            disabled={k === 0}
+                            onClick={() => doMove(it.id, day, items[k - 1].id)}
+                          >
+                            <i className="bi bi-caret-up-fill"></i>
+                          </button>
+                          <button
+                            type="button"
+                            title="아래로"
+                            aria-label={`${it.place.title} 아래로`}
+                            disabled={k === items.length - 1}
+                            onClick={() => doMove(it.id, day, k + 2 < items.length ? items[k + 2].id : null)}
+                          >
+                            <i className="bi bi-caret-down-fill"></i>
+                          </button>
+                        </div>
+                        <i className="bi bi-grip-vertical stop-grip" aria-hidden="true"></i>
+                        <button
+                          type="button"
+                          className="stop-remove"
+                          title="일정에서 빼기"
+                          aria-label={`${it.place.title} 일정에서 빼기`}
+                          onClick={() => onRemove(it.id)}
+                        >
+                          <i className="bi bi-x-lg"></i>
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {drag && (
+                    <li
+                      className={"stop-end" + (over && over.day === day && over.beforeId === null ? " over" : "")}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (!over || over.day !== day || over.beforeId !== null) setOver({ day, beforeId: null });
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        doMove(drag.id, day, null);
+                      }}
+                    >
+                      여기에 놓으면 {day}일차 맨 끝에 담깁니다
                     </li>
-                  ))}
+                  )}
                 </ol>
               )}
             </section>
