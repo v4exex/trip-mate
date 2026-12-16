@@ -128,12 +128,12 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
     })
     .filter(Boolean);
 
-  // 그 일차만 지도에 보이고(나머지는 체크 끔) 총계도 그 일차만 된다. 위쪽에는 그 일차의 상세 상자가 펼쳐진다
+  // 그 일차만 지도에 보이고(나머지는 체크 끔) 총계도 그 일차만 된다
   function soloDay(day) {
     setHidden(new Set(days.map((d) => d.day).filter((x) => x !== day)));
   }
 
-  // 모든 일차를 다시 켠다 (위쪽은 일차별 한 줄 요약 목록으로 돌아간다)
+  // 모든 일차를 다시 켠다
   function showAll() {
     setHidden(new Set());
   }
@@ -479,11 +479,6 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
   // 장소 수에는 전날 숙소 출발점(virtual)과 집을 넣지 않는다
   const placeCount = (d) => d.stops.filter((s) => !s.virtual && !s.home).length;
   const totalStops = days.reduce((n, d) => n + placeCount(d), 0);
-  // 장소가 있는 일차. 그중 지도에 보이는 일차가 하나뿐이면 그 일차에 맞춰 위쪽 상자를 펼친다
-  const withStops = days.filter((d) => placeCount(d) > 0);
-  const visibleWithStops = shown.filter((d) => placeCount(d) > 0);
-  const focusDay =
-    withStops.length === 1 ? withStops[0].day : visibleWithStops.length === 1 ? visibleWithStops[0].day : null;
   // 총계는 체크한(지도에 보이는) 일차만 더한다
   const total = shown.reduce(
     (t, d) => {
@@ -499,140 +494,31 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
     { stops: 0, distance: 0, duration: 0, straight: 0, legs: 0 }
   );
 
-  return (
-    <div className="tripmap">
-      <div className="tripmap-panel">
-        {error && <div className="alert alert-danger">{error}</div>}
-        <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
-          <span className="small text-muted">
-            {finding > 0
-              ? "길을 찾는 중…"
-              : "자동차 길 기준입니다. 점선은 길을 찾지 못한 구간(직선거리)입니다."}
-          </span>
-        </div>
-        {totalStops > 0 && (
-          <div className="card mb-3">
-            <div className="card-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <strong>총계</strong>
-              {shown.length === 0 ? (
-                <span className="text-muted small">지도에 보이는 일차가 없습니다.</span>
-              ) : (
-                <span>
-                  {shown.length}일 · {total.stops}곳
-                  {total.legs > total.straight &&
-                    ` · 자동차 이동 ${formatDistance(total.distance)} · ${formatDuration(total.duration)}`}
-                  {total.straight > 0 && total.legs > 0 && finding === 0 && (
-                    <span className="small text-muted"> (직선 {total.straight}구간 제외)</span>
-                  )}
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-        {focusDay === null && withStops.length > 1 && (
-          <div className="list-group mb-3">
-            {withStops.map((d) => {
-              const s = suggestions.find((x) => x.day === d.day);
-              const chosen = d.lodgings.find((l) => l.place.contentid === endAt[d.day]);
-              const night = d.endId ? d.stops.find((x) => x.place.contentid === d.endId) : null;
-              const ready = d.pairs.length > 0 && d.pairs.every((l) => legKey(l) in routes);
-              return (
-                <button
-                  type="button"
-                  key={d.day}
-                  className="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-2 py-2"
-                  onClick={() => soloDay(d.day)}
-                  aria-label={`${d.day}일차만 보기`}
-                >
-                  <span className="fw-bold">
-                    <i className="bi bi-circle-fill me-1" style={{ color: dayColor(d.day) }}></i>
-                    {d.day}일차 <span className="fw-normal text-muted">· {placeCount(d)}곳</span>
-                  </span>
-                  {s && (
-                    <span className="text-primary small">
-                      <i className="bi bi-lightbulb me-1"></i>
-                      {formatDistance(s.saved)}
-                      {s.savedTime >= 60 && ` · ${formatDuration(s.savedTime)}`} 단축 가능
-                    </span>
-                  )}
-                  {!s && ready && !d.alt && (
-                    <span className="text-muted small">
-                      <i className="bi bi-check2 me-1"></i>지금 순서가 가장 짧아요
-                    </span>
-                  )}
-                  {!s && d.pairs.length > 0 && !ready && <span className="text-muted small">길을 찾는 중…</span>}
-                  {d.hasStart && (
-                    <span className="text-muted small">
-                      <i className="bi bi-house-door me-1"></i>전날 숙소에서 출발
-                    </span>
-                  )}
-                  {d.hasHomeStart && (
-                    <span className="text-muted small">
-                      <i className="bi bi-house-heart me-1"></i>집에서 출발
-                    </span>
-                  )}
-                  {night && (
-                    <span className="text-muted small">
-                      <i className={`bi ${night.home ? "bi-house-heart" : "bi-moon-stars"} me-1`}></i>
-                      {night.place.title}에서 마무리
-                    </span>
-                  )}
-                  {d.day === 1 && !d.hasHomeStart && (
-                    <span className="text-muted small">
-                      <i className="bi bi-house-heart me-1"></i>집에서 출발하기 선택 가능
-                    </span>
-                  )}
-                  {d.day === trip.day_count && !d.hasHome && (
-                    <span className="text-muted small">
-                      <i className="bi bi-house-heart me-1"></i>집으로 돌아가기 선택 가능
-                    </span>
-                  )}
-                  {!night && d.lodgings.length > 0 && !chosen && (
-                    <span className="text-muted small">
-                      <i className="bi bi-moon-stars me-1"></i>숙소에서 마무리하기 선택 가능
-                    </span>
-                  )}
-                  <i className="bi bi-chevron-right ms-auto text-muted"></i>
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {focusDay !== null &&
-          days
-            .filter((d) => d.day === focusDay)
-            .map((d) => {
-              const s = suggestions.find((x) => x.day === d.day);
-              const on = preview.has(d.day);
-              const chosen = d.lodgings.find((l) => l.place.contentid === endAt[d.day]);
-              // 제안이 없을 때 왜 없는지 알려 준다 (비교는 계속 하고 있다)
-              let why = "";
-              if (!s && d.pairs.length > 0) {
-                if (!d.pairs.every((l) => legKey(l) in routes)) why = "길을 찾는 중…";
-                else if (!d.alt) why = "지금 순서가 가장 짧습니다. 더 짧은 순서가 없어요.";
-                else if (sumLegs(d.legs).straight > 0 || sumLegs(d.alt.legs).straight > 0)
-                  why = "길을 찾지 못한 구간이 있어 비교하지 못했습니다.";
-                else why = "더 짧은 순서가 있지만 차이가 1km 미만이라 제안하지 않습니다.";
-              }
-              const names = (stops) =>
-                stops.map((x) => (x.virtual ? `[출발] ${x.place.title}` : x.place.title)).join(" → ");
-              return (
-                <div className={`card mb-3 ${s ? "border-primary" : ""}`} key={d.day}>
-                  <div className="card-body py-2">
-                    <div className="fw-bold mb-1">
-                      {s ? (
-                        <>
-                          <i className="bi bi-lightbulb me-1" style={{ color: dayColor(d.day) }}></i>
-                          {d.day}일차에 더 짧은 순서가 있어요 ({formatDistance(s.saved)}
-                          {s.savedTime >= 60 && ` · ${formatDuration(s.savedTime)}`} 단축)
-                        </>
-                      ) : (
-                        <>
-                          <i className="bi bi-circle-fill me-1" style={{ color: dayColor(d.day) }}></i>
-                          {d.day}일차
-                        </>
-                      )}
-                    </div>
+  // 그 일차 카드 맨 위의 안내 상자: 더 짧은 순서 제안 · 숙소 · 집 선택 · 추천 미리보기 · 저장
+  function advice(d) {
+    const s = suggestions.find((x) => x.day === d.day);
+    const on = preview.has(d.day);
+    const chosen = d.lodgings.find((l) => l.place.contentid === endAt[d.day]);
+    // 제안이 없을 때 왜 없는지 알려 준다 (비교는 계속 하고 있다)
+    let why = "";
+    if (!s && d.pairs.length > 0) {
+      if (!d.pairs.every((l) => legKey(l) in routes)) why = "길을 찾는 중…";
+      else if (!d.alt) why = "지금 순서가 가장 짧습니다. 더 짧은 순서가 없어요.";
+      else if (sumLegs(d.legs).straight > 0 || sumLegs(d.alt.legs).straight > 0)
+        why = "길을 찾지 못한 구간이 있어 비교하지 못했습니다.";
+      else why = "더 짧은 순서가 있지만 차이가 1km 미만이라 제안하지 않습니다.";
+    }
+    const names = (stops) =>
+      stops.map((x) => (x.virtual ? `[출발] ${x.place.title}` : x.place.title)).join(" → ");
+    return (
+      <div className={`px-3 py-2 border-bottom small ${s ? "bg-light" : ""}`}>
+                    {s && (
+                      <div className="fw-bold mb-1">
+                        <i className="bi bi-lightbulb me-1" style={{ color: dayColor(d.day) }}></i>
+                        더 짧은 순서가 있어요 ({formatDistance(s.saved)}
+                        {s.savedTime >= 60 && ` · ${formatDuration(s.savedTime)}`} 단축)
+                      </div>
+                    )}
                     {why && <div className="small text-muted">{why}</div>}
                     {s && (
                       <div className="small">
@@ -791,7 +677,7 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
                         {homeError && <div className="text-danger mt-1">{homeError}</div>}
                       </div>
                     )}
-                    {(s || withStops.length > 1) && (
+                    {s && (
                       <div className="d-flex flex-wrap gap-2 mt-2">
                         {s && (
                           <button
@@ -811,17 +697,47 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
                             <i className="bi bi-check2-circle me-1"></i>추천 순서를 이 일정에 저장
                           </button>
                         )}
-                        {withStops.length > 1 && (
-                          <button type="button" className="btn btn-sm btn-outline-primary" onClick={showAll}>
-                            모든 일차 보기
-                          </button>
-                        )}
                       </div>
                     )}
-                  </div>
-                </div>
-              );
-            })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="tripmap">
+      <div className="tripmap-panel">
+        {error && <div className="alert alert-danger">{error}</div>}
+        <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <span className="small text-muted">
+            {finding > 0
+              ? "길을 찾는 중…"
+              : "자동차 길 기준입니다. 점선은 길을 찾지 못한 구간(직선거리)입니다."}
+          </span>
+        </div>
+        {totalStops > 0 && (
+          <div className="card mb-3">
+            <div className="card-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <strong>총계</strong>
+              {hidden.size > 0 && (
+                <button type="button" className="btn btn-link btn-sm p-0" onClick={showAll}>
+                  모든 일차 지도에 보이기
+                </button>
+              )}
+              {shown.length === 0 ? (
+                <span className="text-muted small">지도에 보이는 일차가 없습니다.</span>
+              ) : (
+                <span>
+                  {shown.length}일 · {total.stops}곳
+                  {total.legs > total.straight &&
+                    ` · 자동차 이동 ${formatDistance(total.distance)} · ${formatDuration(total.duration)}`}
+                  {total.straight > 0 && total.legs > 0 && finding === 0 && (
+                    <span className="small text-muted"> (직선 {total.straight}구간 제외)</span>
+                  )}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
         {totalStops === 0 && (
           <p className="text-muted mt-3">지도에 표시할 장소가 없습니다. 장소를 일정에 담아 보세요.</p>
         )}
@@ -869,11 +785,17 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
                       {d.day}일차
                     </label>
                     <span className="small text-muted">
+                      {(on ? shown.length > 1 : true) && days.length > 1 && (
+                        <button type="button" className="btn btn-link btn-sm p-0 me-2" onClick={() => soloDay(d.day)}>
+                          이 일차만 지도에
+                        </button>
+                      )}
                       {placeCount(d)}곳
                       {found > 0 &&
                         ` · 합계 ${formatDistance(sum.distance)} · ${formatDuration(sum.duration)}`}
                     </span>
                   </div>
+                  {placeCount(d) > 0 && advice(days.find((x) => x.day === d.day))}
                   {startOff === 1 && (
                     <div className="px-3 py-2 border-bottom small">
                       <i className="bi bi-house-door me-1" style={{ color: dayColor(d.day) }}></i>
