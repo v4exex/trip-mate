@@ -9,7 +9,7 @@ from sqlalchemy import select
 from models import Place, Trip, TripPlace
 from routers.chat import sse
 from routers import trips
-from ai.tools import CHANGING_TOOLS, EDIT_TOOLS, TripContext, search_places_tool
+from ai.tools import CHANGING_TOOLS, EDIT_TOOLS, TripContext, optimize_day_tool, search_places_tool
 from config import settings
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ProviderStrategy, StructuredOutputValidationError
@@ -24,7 +24,10 @@ router = APIRouter(prefix='/api/plan')
 SYSTEM = '''
 여행일정을 짠다. 장소는 search_places로 찾은곳만 쓰고, 찾은 contentid는 그대로 사용한다.
 N박N+1일인 경우 마지막날을 제외하고 마지막 일정에 숙소까지 일정에 넣어준다.
-장소마다 받은 좌표(mapx 경도, mapy 위도)를 보고 가까운 장소끼리 같은 날에 묶고, 하루 안에서는 왔다 갔다 하지 않는 순서로 짠다.
+장소마다 받은 좌표(mapx 경도, mapy 위도)를 보고 가까운 장소끼리 같은 날에 묶는다.
+하루에 갈 장소를 정하면 일차마다 optimize_day로 가까운 순서를 받고, 그 순서대로 시간을 정한다(여러 일차는 한 번에 같이 부른다).
+숙소로 끝나는 날은 end_contentid에 그 숙소를 준다. distance_km가 하루 수십 km로 크면 가까운 장소끼리 다시 묶은 뒤 다시 정렬한다.
+식사는 시간대에 맞게 식당만 앞뒤로 옮겨도 된다. optimize_day가 오류를 돌려주면 이유를 보고 고쳐 다시 부른다.
 앞서 만든 플랜이 대화에 있으면 사용자가 고쳐 달라고 한 부분만 바꾸고 나머지 일차와 장소는 그대로 둔다. 결과는 항상 전체 일정으로 준다.
 '''
 
@@ -143,7 +146,7 @@ def new_plan_events(messages):
     """새 플랜(PlanOut)을 만든다. 이벤트: keyword · plan · error"""
     agent = create_agent(
         model=plan_model,
-        tools=[search_places_tool],
+        tools=[search_places_tool, optimize_day_tool],
         system_prompt=SYSTEM,
         # 모델이 PlanOut 모양으로 답하게 한다. 잘린 응답은 다시 시키지 않고(또 잘려 비용만 든다) 오류로 알린다
         response_format=ProviderStrategy(PlanOut),

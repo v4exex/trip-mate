@@ -16,6 +16,7 @@ from database import SessionLocal
 from models import Place, TripPlace
 from routers import trips
 from schemas import TripMoveIn, TripPlaceIn
+from ai.route_order import best_path, path_length
 from ai.store import place_store
 
 
@@ -67,6 +68,43 @@ def search_places_tool(keyword: str):
             'overview': place.page_content,
         })
     return results
+
+
+DAY_MAX = 12  # 하루에 정렬할 수 있는 장소 수 (넘으면 일차를 나눠야 한다)
+
+
+@tool('optimize_day')
+def optimize_day_tool(contentids: list[str], end_contentid: str = ''):
+    """하루에 갈 장소들을 가까운 순서로 돌게 정렬한다(직선거리, 집은 생각하지 않는다). contentids는 그날 갈 장소의 contentid 2~12개, end_contentid는 하루의 마지막으로 고정할 장소(숙소 등, contentids 안에 있어야 하고 없으면 비운다). 정렬된 순서(order)와 그 직선거리 합(distance_km)을 돌려준다. distance_km가 하루 수십 km로 크면 가까운 장소끼리 다시 묶는다"""
+    if len(contentids) < 2:
+        return '오류: 장소가 2개 이상이어야 정렬할 수 있습니다.'
+    if len(contentids) > DAY_MAX:
+        return f'오류: 하루에 {DAY_MAX}곳까지만 정렬할 수 있습니다. 일차를 나눠 주세요.'
+    if len(set(contentids)) != len(contentids):
+        return '오류: 같은 장소가 두 번 들어 있습니다.'
+    if end_contentid and end_contentid not in contentids:
+        return '오류: end_contentid는 contentids 안에 있어야 합니다.'
+    with SessionLocal() as db:
+        places = [db.get(Place, c) for c in contentids]
+    missing = [c for c, p in zip(contentids, places) if p is None]
+    if missing:
+        return f'오류: 찾을 수 없는 장소가 있습니다: {", ".join(missing)}'
+    points = []
+    for p in places:
+        try:
+            lat, lng = float(p.mapy), float(p.mapx)
+        except (TypeError, ValueError):
+            return f'오류: 좌표가 없는 장소입니다: {p.title}'
+        if not (33 <= lat <= 39 and 124 <= lng <= 132):  # 좌표가 없거나 0, 0인 장소
+            return f'오류: 좌표가 없는 장소입니다: {p.title}'
+        points.append((lat, lng))
+    end = contentids.index(end_contentid) if end_contentid else None
+    order, exact = best_path(points, end)
+    return {
+        'order': [{'contentid': places[i].contentid, 'title': places[i].title} for i in order],
+        'distance_km': round(path_length(points, order) / 1000, 1),
+        'exact': exact,
+    }
 
 
 @tool

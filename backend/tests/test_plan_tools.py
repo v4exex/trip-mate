@@ -6,9 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from database import SessionLocal
+from models import Place
 from main import app
 from ai.tools import (
     EDIT_TOOLS, TripContext,
@@ -225,3 +226,41 @@ def test_14_move_place_오류는_글로_돌려주고_아무것도_바뀌지_않�
         result = call(trip_id, move_place, **args)
         assert result.startswith('오류') and message in result
     assert items(trip_id) == before
+
+
+# ---- optimize_day (하루 동선 정렬 도구) — 실제 DB의 경주 장소, LLM을 부르지 않는다 ----
+
+def gyeongju_ids(n):
+    with SessionLocal() as db:
+        rows = db.scalars(
+            select(Place).where(Place.lDongRegnCd == '47', Place.mapx != '', Place.mapy != '').order_by(Place.contentid).limit(n)
+        ).all()
+    return [p.contentid for p in rows]
+
+
+def optimize(ids, end=''):
+    from ai.tools import optimize_day_tool
+    return optimize_day_tool.invoke({'contentids': ids, 'end_contentid': end})
+
+
+def test_optimize_day는_같은_장소를_돌려주고_합계_거리를_준다():
+    ids = gyeongju_ids(5)
+    result = optimize(ids)
+    assert sorted(i['contentid'] for i in result['order']) == sorted(ids)
+    assert all(i['title'] for i in result['order'])
+    assert result['exact'] is True and result['distance_km'] >= 0
+
+
+def test_optimize_day는_끝_장소를_맨_마지막에_둔다():
+    ids = gyeongju_ids(5)
+    result = optimize(ids, end=ids[0])
+    assert result['order'][-1]['contentid'] == ids[0]
+
+
+def test_optimize_day_오류는_글로_돌려준다():
+    ids = gyeongju_ids(3)
+    assert optimize(ids[:1]).startswith('오류: 장소가 2개 이상')
+    assert optimize(ids + [ids[0]]).startswith('오류: 같은 장소')
+    assert optimize(ids, end='없는id').startswith('오류: end_contentid')
+    assert optimize(ids + ['없는id']).startswith('오류: 찾을 수 없는')
+    assert optimize([f'x{i}' for i in range(13)]).startswith('오류: 하루에 12곳')
