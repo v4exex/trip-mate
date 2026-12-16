@@ -120,6 +120,8 @@ export default function PlaceList() {
   function onSubmit(e) {
     e.preventDefault();
     update({ title, type, page: 1 });
+    // 첫 화면 그림이 길어 결과가 화면 아래에 있으므로, 검색하면 목록 맨 위로 내려 준다
+    document.getElementById("places")?.scrollIntoView();
   }
 
   function goPage(pageNo) {
