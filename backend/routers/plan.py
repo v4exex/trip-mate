@@ -44,14 +44,21 @@ def won(input_tokens, output_tokens):
     return dollars / 1_000_000 * 1400
 
 
-def run_agent(agent, body, context=None):
-    """에이전트를 돌리며 (종류, 값)을 내보낸다. 종류: keyword · changed · reply · plan · won"""
-    messages = [{ 'role': m.role, 'content': m.content } for m in body.messages]
+def to_messages(body):
+    return [{ 'role': m.role, 'content': m.content } for m in body.messages]
+
+
+def run_agent(agent, messages, context=None, thread_id=None):
+    """에이전트를 돌리며 (종류, 값)을 내보낸다. 종류: keyword · changed · reply · plan · won
+    thread_id를 주면 에이전트의 checkpointer가 그 대화를 기억한다 (그때 messages는 새 말만 보낸다)"""
+    config = { 'recursion_limit': STEP_LIMIT }
+    if thread_id is not None:
+        config['configurable'] = { 'thread_id': thread_id }
     # updates: 모델 호출 · 도구 실행이 끝날 때마다 새 메시지를 준다
     for chunk in agent.stream(
         { 'messages': messages },
         context=context,
-        config={ 'recursion_limit': STEP_LIMIT },
+        config=config,
         stream_mode='updates',
     ):
         for update in chunk.values():
@@ -72,19 +79,27 @@ def run_agent(agent, body, context=None):
                 yield 'plan', update['structured_response'].model_dump()
 
 
-def edit_events(body):
-    """저장된 일정을 도구로 고친다. 이벤트: keyword · changed · reply · error"""
-    agent = create_agent(
+def build_edit_agent(trip_id, checkpointer=None):
+    """일정 하나를 도구로 고치는 에이전트. 오늘 날짜가 매 요청 새로 들어가게 요청마다 만든다"""
+    return create_agent(
         model=model,
         tools=EDIT_TOOLS,
-        system_prompt=EDIT_SYSTEM.format(today=date.today(), trip_id=body.trip_id),  # 오늘 날짜가 매 요청 새로 들어가게 요청마다 만든다
+        system_prompt=EDIT_SYSTEM.format(today=date.today(), trip_id=trip_id),
         context_schema=TripContext,
+        checkpointer=checkpointer,
     )
+
+
+def edit_events(trip_id, messages, checkpointer=None):
+    """저장된 일정을 도구로 고친다. 이벤트: keyword · changed · reply · error
+    checkpointer가 있으면 일정 번호를 thread_id로 대화를 기억한다 (messages는 새 말 하나)"""
+    agent = build_edit_agent(trip_id, checkpointer)
+    thread_id = str(trip_id) if checkpointer is not None else None
     total_won = 0
     reply = ''
 
     try:
-        for kind, value in run_agent(agent, body, TripContext(trip_id=body.trip_id)):
+        for kind, value in run_agent(agent, messages, TripContext(trip_id=trip_id), thread_id):
             if kind == 'won':
                 total_won += value
             elif kind == 'reply':
@@ -115,7 +130,7 @@ def new_plan_events(body):
     plan_out = None
 
     try:
-        for kind, value in run_agent(agent, body):
+        for kind, value in run_agent(agent, to_messages(body)):
             if kind == 'won':
                 total_won += value
             elif kind == 'plan':
@@ -145,7 +160,7 @@ def new_plan_events(body):
 def plan(body: PlanIn, db: SessionDep):
     if body.trip_id is not None:
         trips.get_trip_or_404(db, body.trip_id)  # 없는 일정이면 스트림을 시작하기 전에 404
-        return StreamingResponse(edit_events(body), media_type='text/event-stream')
+        return StreamingResponse(edit_events(body.trip_id, to_messages(body)), media_type='text/event-stream')
     return StreamingResponse(new_plan_events(body), media_type='text/event-stream')
 
 

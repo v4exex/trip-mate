@@ -129,3 +129,51 @@ export async function planStream(messages, onKeyword, tripId = null, onChanged =
 
   return { plan, reply }
 }
+
+// 서버가 보내는 SSE(data: {...}\n\n)를 읽어, 한 덩어리마다 onData(객체)를 부른다
+async function readEvents(res, onData) {
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+
+    buffer += decoder.decode(value, { stream: true })
+    const parts = buffer.split('\n\n')
+    buffer = parts.pop()
+
+    for (const part of parts) {
+      if (part.startsWith('data: ')) {
+        onData(JSON.parse(part.slice(6)))
+      }
+    }
+  }
+}
+
+// 일정 안 채팅: 새 말 하나만 보낸다 (이전 대화는 서버가 기억한다)
+// handlers: onKeyword(검색한 말) · onChanged(바뀐 내용 한 줄) · onReply(AI의 글 답)
+export async function tripChatStream(tripId, message, { onKeyword, onChanged, onReply }) {
+  const res = await fetch(BASE_URL + `/api/trips/${tripId}/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: message })
+  })
+
+  // 404 · 422는 스트림이 아니라 JSON 오류로 온다
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}))
+    if (res.status === 404 && typeof error.detail === 'string') {
+      throw new Error(error.detail)
+    }
+    throw new Error(res.status === 422 ? '말은 1자 이상 1000자 이하로 써 주세요.' : '요청에 실패했습니다.')
+  }
+
+  await readEvents(res, (data) => {
+    if (data.keyword) onKeyword(data.keyword)
+    if (data.changed) onChanged(data.changed)
+    if (data.reply) onReply(data.reply)
+    if (data.error) throw new Error(data.error)
+  })
+}

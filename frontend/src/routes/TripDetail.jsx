@@ -4,6 +4,7 @@ import { api, json } from "../api.js";
 import { addDays, dayLabel, rangeLabel } from "../tripDates.js";
 import { typeName } from "../placeTypes.js";
 import TripMap from "./TripMap.jsx";
+import TripChat from "./TripChat.jsx";
 
 const NO_IMAGE = "/no-image.svg"; // frontend/public
 
@@ -19,7 +20,8 @@ export default function TripDetail() {
   const [actionError, setActionError] = useState("");
   const [saved, setSaved] = useState(false);
   const [view, setView] = useState("list"); // "list" | "map"
-  const [editOpen, setEditOpen] = useState(false); // 일정 고치기 칸을 펼쳤는지
+  const [editOpen, setEditOpen] = useState(false); // 제목 · 날짜 수정 칸을 펼쳤는지
+  const [reload, setReload] = useState(0); // 값이 바뀌면 일정을 다시 불러온다 (AI가 일정을 바꿨을 때)
   const busy = useRef(false);
 
   function show(data) {
@@ -45,7 +47,7 @@ export default function TripDetail() {
     return () => {
       ignore = true;
     };
-  }, [id]);
+  }, [id, reload]);
 
   // 한 번에 하나의 요청만 보낸다
   function run(task) {
@@ -132,7 +134,7 @@ export default function TripDetail() {
   if (!trip) return <div className="container trips text-muted">불러오는 중…</div>;
 
   return (
-    <div className={"container trips" + (view === "map" ? " trips-wide" : "")}>
+    <div className="container trips trips-wide">
       <Link to="/trips" className="back-link">
         <i className="bi bi-arrow-left"></i>일정 목록
       </Link>
@@ -146,9 +148,6 @@ export default function TripDetail() {
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
-          <Link to={`/plan?trip=${trip.id}`} className="btn btn-primary">
-            <i className="bi bi-stars me-1"></i>AI로 고치기
-          </Link>
           <button
             type="button"
             className={"btn btn-outline-secondary" + (editOpen ? " active" : "")}
@@ -156,7 +155,7 @@ export default function TripDetail() {
             aria-controls="trip-edit"
             onClick={() => setEditOpen((v) => !v)}
           >
-            <i className="bi bi-pencil me-1"></i>일정 고치기
+            <i className="bi bi-pencil me-1"></i>제목 · 날짜 수정
           </button>
         </div>
       </header>
@@ -210,6 +209,8 @@ export default function TripDetail() {
         </form>
       )}
 
+      <div className="trip-layout">
+      <div className="trip-main">
       <div className="btn-group mb-4" role="group" aria-label="보기 방식">
         <button
           type="button"
@@ -286,6 +287,11 @@ export default function TripDetail() {
       {view === "list" && trip.items.some((it) => it.place.firstimage) && (
         <p className="small text-muted mt-2">사진 출처: 한국관광공사</p>
       )}
+      </div>
+      <aside className="trip-side">
+        <TripChat tripId={id} onChanged={() => setReload((n) => n + 1)} />
+      </aside>
+      </div>
     </div>
   );
 }

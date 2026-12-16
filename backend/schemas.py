@@ -1,6 +1,6 @@
 from datetime import date
-from pydantic import BaseModel, ConfigDict, model_validator
-from typing import Literal
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from typing import Annotated, Literal
 
 
 class PlaceOut(BaseModel):
@@ -111,6 +111,11 @@ class ChatMessage(BaseModel):
 
 class ChatIn(BaseModel):
     messages: list[ChatMessage]
+
+class TripChatIn(BaseModel):
+    """일정 안 채팅에서 새로 보내는 말 하나. 이전 대화는 서버가 기억한다."""
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
 
 MAX_PLAN_MESSAGES = 20  # 대화가 길면 매번 보내는 글(토큰 · 비용)이 커진다
 
