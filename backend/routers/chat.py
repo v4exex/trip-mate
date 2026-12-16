@@ -17,7 +17,7 @@ def sse(data, event=None):
 
 @router.post('')    
 def chat(body: ChatIn, client: ClientDep):
-    system = '너는 경주 여행 도우미야. 다섯 문장 이내로 답하고, 모르는건 모른다고 말해.'
+    system = '너는 여행 도우미야. 다섯 문장 이내로 답하고, 모르는건 모른다고 말해.'
     messages = body.model_dump()['messages']
 
     def events():

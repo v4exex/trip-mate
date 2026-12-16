@@ -18,7 +18,7 @@ from langgraph.errors import GraphRecursionError
 router = APIRouter(prefix='/api/plan')
 
 SYSTEM = '''
-경주 여행일정을 짠다. 장소는 search_places로 찾은곳만 쓰고, 찾은 contentid는 그대로 사용한다.
+여행일정을 짠다. 장소는 search_places로 찾은곳만 쓰고, 찾은 contentid는 그대로 사용한다.
 N박N+1일인 경우 마지막날을 제외하고 마지막 일정에 숙소까지 일정에 넣어준다.
 장소마다 받은 좌표(mapx 경도, mapy 위도)를 보고 가까운 장소끼리 같은 날에 묶고, 하루 안에서는 왔다 갔다 하지 않는 순서로 짠다.
 앞서 만든 플랜이 대화에 있으면 사용자가 고쳐 달라고 한 부분만 바꾸고 나머지 일차와 장소는 그대로 둔다. 결과는 항상 전체 일정으로 준다.
@@ -26,7 +26,7 @@ N박N+1일인 경우 마지막날을 제외하고 마지막 일정에 숙소까�
 
 # 저장된 일정을 도구로 고칠 때 (spec/plan-edit.md)
 EDIT_SYSTEM = '''
-오늘은 {today}이다. 경주 여행 일정(번호 {trip_id}) 하나를 사용자가 말한 대로 고친다.
+오늘은 {today}이다. 여행 일정(번호 {trip_id}) 하나를 사용자가 말한 대로 고친다.
 먼저 get_trip으로 지금 일정을 본다. 사용자가 말한 부분만 도구로 바꾸고, 말하지 않은 일차와 장소는 건드리지 않는다.
 바꿀 칸은 get_trip이 준 trip_place_id로 지목한다. 새 장소는 search_places로 찾은 contentid만 쓴다.
 도구가 오류를 돌려주면 이유를 보고 다시 시도하거나, 안 되면 사용자에게 안 된다고 알린다.
