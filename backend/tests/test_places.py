@@ -20,8 +20,8 @@ PAGE_SIZE = 20
 
 
 def fetch(**params):
-    """한 쪽을 가져온다 (200이어야 한다)."""
-    res = client.get('/api/places', params=params)
+    """한 쪽을 가져온다 (200이어야 한다). 따로 주지 않으면 경주(시도 47)만 본다 — DB에 다른 지역이 늘어도 638곳 기준이 유지된다."""
+    res = client.get('/api/places', params={'region': '47', **params})
     assert res.status_code == 200
     return res.json()
 
@@ -46,7 +46,7 @@ def test_목록은_200():
 
 # 2. JSON 객체: total · page · page_size · items
 def test_목록은_객체이고_total_638():
-    data = client.get('/api/places').json()
+    data = client.get('/api/places', params={'region': '47'}).json()
     assert isinstance(data, dict)
     assert set(data) == {'total', 'page', 'page_size', 'items'}
     assert data['total'] == 638
@@ -92,14 +92,16 @@ def test_사진_없는_장소는_firstimage가_빈_문자열():
 def test_응답은_DB_값과_같다():
     data = get_places()
     with SessionLocal() as db:
-        rows = db.scalars(select(Place).order_by(Place.contentid)).all()
+        rows = db.scalars(
+            select(Place).where(Place.lDongRegnCd == '47').order_by(Place.contentid)
+        ).all()
     for got, row in ((data[0], rows[0]), (data[-1], rows[-1])):
         assert got == {k: getattr(row, k) for k in KEYS}
 
 
 # 9. 쿼리스트링은 무시된다
 def test_쿼리스트링은_무시():
-    res = client.get('/api/places?foo=1')
+    res = client.get('/api/places?foo=1&region=47')
     assert res.status_code == 200
     assert res.json() == fetch()
 

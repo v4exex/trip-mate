@@ -31,12 +31,14 @@ def test_CORS는_프론트_주소를_허용():
     assert res.headers.get('access-control-allow-origin') == FRONT
 
 
-# 3. 시드 뒤 places 표에 638행
-def test_시드_뒤_places는_638행():
+# 3. 시드 뒤 places 표에 경주 638행 (다른 지역은 늘어날 수 있다)
+def test_시드_뒤_places에_경주_638행():
     engine = create_engine(settings.DB_URL)
     try:
         with engine.connect() as conn:
-            count = conn.execute(text('SELECT count(*) FROM places')).scalar_one()
+            count = conn.execute(
+                text("SELECT count(*) FROM places WHERE \"lDongRegnCd\" = '47'")
+            ).scalar_one()
     finally:
         engine.dispose()
     assert count == 638

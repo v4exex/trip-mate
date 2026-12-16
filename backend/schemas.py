@@ -29,6 +29,23 @@ class PlaceDetail(PlaceOut):
     favorited: bool  # 찜 여부는 서버가 계산한다
 
 
+class SigunguOut(BaseModel):
+    code: str
+    name: str  # 이름표에 없으면 코드 그대로
+    count: int
+
+
+class RegionOut(BaseModel):
+    code: str
+    name: str
+    count: int  # 시군구 코드가 비어 있는 장소도 센다
+    sigungu: list[SigunguOut]
+
+
+class RegionList(BaseModel):
+    items: list[RegionOut]
+
+
 class RouteOut(BaseModel):
     distance: int  # 미터
     duration: int  # 초

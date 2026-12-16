@@ -569,6 +569,9 @@ h1 > .bi:first-child {
   background-color: #fff;
   color: var(--ink);
 }
+.form-select {
+  padding-right: 2.25rem; /* 위 padding이 화살표 자리를 덮어쓰지 않게 */
+}
 .form-control::placeholder {
   color: #98a2b3;
 }

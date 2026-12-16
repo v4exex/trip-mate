@@ -60,7 +60,7 @@ function paintCluster(cluster, types) {
 }
 
 // 검색 조건에 맞는 장소를 모두 불러와(쪽 20개씩 전부) 지도에 마커로 보인다
-export default function PlaceMap({ title, type }) {
+export default function PlaceMap({ title, type, region = "", sigungu = "" }) {
   const { isFavorite, toggle, loaded } = useFavorites();
   const box = useRef(null);
   const [kakao, setKakao] = useState(null);
@@ -107,7 +107,9 @@ export default function PlaceMap({ title, type }) {
   // 조건이 바뀌면 그 결과 전체를 불러온다. 늦게 온 응답은 버린다
   useEffect(() => {
     let ignore = false;
-    const base = `title=${encodeURIComponent(title)}&contenttypeid=${encodeURIComponent(type)}`;
+    const base =
+      `title=${encodeURIComponent(title)}&contenttypeid=${encodeURIComponent(type)}` +
+      `&region=${encodeURIComponent(region)}&sigungu=${encodeURIComponent(sigungu)}`;
     api(`/api/places?${base}&page=1`)
       .then(async (first) => {
         const pages = Math.ceil(first.total / first.page_size);
@@ -125,7 +127,7 @@ export default function PlaceMap({ title, type }) {
     return () => {
       ignore = true;
     };
-  }, [title, type]);
+  }, [title, type, region, sigungu]);
 
   // 장소 · 꺼 둔 종류가 바뀌면 마커를 다시 그린다. 지도 위치는 장소가 새로 왔을 때만 맞춘다
   useEffect(() => {

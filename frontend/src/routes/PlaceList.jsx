@@ -6,11 +6,16 @@ import PlaceCard from "./PlaceCard.jsx";
 import PlaceMap from "./PlaceMap.jsx";
 import HeroCollage from "./HeroCollage.jsx";
 
-// 목록 상태(검색어 · 종류 · 페이지 · 보기 방식)는 주소에 둔다: /?title=한옥&type=32&page=3&view=map
+// 목록 상태(검색어 · 종류 · 지역 · 페이지 · 보기 방식)는 주소에 둔다: /?title=한옥&type=32&region=41&sigungu=110&page=3&view=map
 // 그래서 상세에 갔다가 뒤로 가거나 새로고침해도 그대로 돌아온다. 기본값은 주소에서 생략한다
 export default function PlaceList() {
   const [params, setParams] = useSearchParams();
-  const query = { title: params.get("title") ?? "", type: params.get("type") ?? "" }; // 지금 검색 조건
+  const query = {
+    title: params.get("title") ?? "",
+    type: params.get("type") ?? "",
+    region: params.get("region") ?? "", // 시도 코드
+    sigungu: params.get("sigungu") ?? "", // 시군구 코드 (시도와 함께만)
+  }; // 지금 검색 조건
   const pageParam = parseInt(params.get("page"), 10);
   const page = pageParam >= 1 ? pageParam : 1;
   const view = params.get("view") === "map" ? "map" : "list"; // "list" | "map"
@@ -23,7 +28,16 @@ export default function PlaceList() {
   const [type, setType] = useState(query.type);
   const [searched, setSearched] = useState(false);
   const [heroPlaces, setHeroPlaces] = useState([]);
+  const [regions, setRegions] = useState([]); // 장소가 있는 시도 · 시군구 (콤보용)
   const lastRequest = useRef(0);
+
+  // 지역 목록은 처음 한 번만 받는다. 못 받아도 목록은 뜬다 (콤보만 비어 있다)
+  useEffect(() => {
+    api("/api/regions")
+      .then((data) => setRegions(data.items))
+      .catch(() => setRegions([]));
+  }, []);
+  const sigunguList = regions.find((r) => r.code === query.region)?.sigungu ?? [];
 
   // 스크롤 위치: 목록 보기에서 스크롤할 때마다 주소(검색 조건 · 페이지)별로 sessionStorage에 적어 둔다.
   // 뒤로 가기(POP)로 돌아왔을 때만, 목록을 다 그린 뒤 그 위치로 올린다 (새 검색 · 페이지 이동은 맨 위)
@@ -81,6 +95,8 @@ export default function PlaceList() {
     const q =
       `title=${encodeURIComponent(query.title)}` +
       `&contenttypeid=${encodeURIComponent(query.type)}` +
+      `&region=${encodeURIComponent(query.region)}` +
+      `&sigungu=${encodeURIComponent(query.sigungu)}` +
       `&page=${page}`;
     api(`/api/places?${q}`)
       .then((data) => {
@@ -99,7 +115,7 @@ export default function PlaceList() {
       });
     setTitle(query.title); // 뒤로 가기로 조건이 바뀌면 입력칸도 맞춘다
     setType(query.type);
-  }, [query.title, query.type, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [query.title, query.type, query.region, query.sigungu, page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function onSubmit(e) {
     e.preventDefault();
@@ -168,6 +184,35 @@ export default function PlaceList() {
         </div>
       </section>
       <div className="container pb-4 places" id="places">
+        <div className="d-flex flex-wrap gap-2 mb-3 region-select">
+          <select
+            className="form-select form-select-sm w-auto"
+            aria-label="시도"
+            value={query.region}
+            onChange={(e) => update({ region: e.target.value, sigungu: "", page: 1 })}
+          >
+            <option value="">전체 지역</option>
+            {regions.map((r) => (
+              <option key={r.code} value={r.code}>
+                {r.name} ({r.count})
+              </option>
+            ))}
+          </select>
+          <select
+            className="form-select form-select-sm w-auto"
+            aria-label="시군구"
+            value={query.sigungu}
+            disabled={!query.region || sigunguList.length === 0}
+            onChange={(e) => update({ sigungu: e.target.value, page: 1 })}
+          >
+            <option value="">전체 시군구</option>
+            {sigunguList.map((s) => (
+              <option key={s.code} value={s.code}>
+                {s.name} ({s.count})
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="places-bar">
           <div className="btn-group" role="group" aria-label="보기 방식">
             <button
@@ -214,7 +259,7 @@ export default function PlaceList() {
           )}
         </div>
         {error && <div className="alert alert-danger">{error}</div>}
-        {view === "map" && <PlaceMap title={query.title} type={query.type} />}
+        {view === "map" && <PlaceMap title={query.title} type={query.type} region={query.region} sigungu={query.sigungu} />}
         {view === "list" && searched && !error && places.length === 0 && (
           <p className="text-muted">검색 결과가 없습니다.</p>
         )}
