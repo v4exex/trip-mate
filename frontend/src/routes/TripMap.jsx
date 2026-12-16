@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api.js";
 import { formatDistance, formatDuration, validPoint } from "../geo.js";
 import { loadKakao } from "../kakao.js";
-import { buildDays, legKey, roadAlt, target } from "../tripLayout.js";
+import { buildDays, isEndHome, legKey, roadAlt, target } from "../tripLayout.js";
 
 const GYEONGJU = { lat: 35.8562, lng: 129.2247 };
 // 일차별 색 (일차가 더 많으면 처음부터 다시 쓴다). 1일차는 테마 강조색(주황)이다
@@ -77,6 +77,7 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
   const [moveError, setMoveError] = useState("");
   const [moveInfo, setMoveInfo] = useState("");
   const [home, setHome] = useState(loadHome); // 집 { address, lat, lng } | null
+  const [goOut, setGoOut] = useState(false); // 첫날 집에서 출발하기 (마지막 날 집으로 돌아가기와 같은 이유로 처음에는 끈다)
   const [goHome, setGoHome] = useState(false); // 마지막 날 집으로 돌아가기 (집이 멀면 지도가 너무 줄어들어서 처음에는 끈다. 집 주소는 저장돼 있어 체크만 하면 쓴다)
   const [homeInput, setHomeInput] = useState("");
   const [editingHome, setEditingHome] = useState(false);
@@ -84,8 +85,8 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
 
   // 일차별 동선 (계산은 tripLayout.js)
   const { days: layout, skipped } = useMemo(
-    () => buildDays(trip, endAt, home, goHome),
-    [trip, endAt, home, goHome]
+    () => buildDays(trip, endAt, home, goHome, goOut),
+    [trip, endAt, home, goHome, goOut]
   );
 
   // 모든 쌍의 길을 받으면 그 거리로 추천 순서를 정한다
@@ -152,10 +153,11 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
     });
   }
 
-  // 집이 바뀌면 마지막 일차의 끝점이 바뀌므로 그 일차의 미리보기는 닫는다
-  function closeLastPreview() {
+  // 집이 바뀌면 첫날의 출발점 · 마지막 날의 끝점이 바뀌므로 그 일차들의 미리보기는 닫는다
+  function closeHomePreview() {
     setPreview((prev) => {
       const next = new Set(prev);
+      next.delete(1);
       next.delete(trip.day_count);
       return next;
     });
@@ -164,7 +166,13 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
   function toggleHome() {
     setGoHome((v) => !v);
     setHomeError("");
-    closeLastPreview();
+    closeHomePreview();
+  }
+
+  function toggleOut() {
+    setGoOut((v) => !v);
+    setHomeError("");
+    closeHomePreview();
   }
 
   // 집 주소를 카카오 지도 SDK(services)로 좌표로 바꿔 이 브라우저에 저장한다
@@ -190,7 +198,7 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
       setHome(next);
       setEditingHome(false);
       setHomeInput("");
-      closeLastPreview();
+      closeHomePreview();
     });
   }
 
@@ -369,7 +377,7 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
         // 구간 라벨: "1→2 · 5.1km · 10분". 어느 구간인지 번호(전날 숙소에서 출발하면 "숙소")를 함께 적는다
         // 구간마다 선 위의 다른 자리에 두어 겹친 선의 라벨끼리 포개지지 않게 한다
         // (자리는 아래에서 다 모은 뒤, 이미 놓인 라벨과 멀리 떨어진 곳으로 정한다)
-        const from = l.from.virtual ? "숙소" : l.from.no;
+        const from = l.from.home ? "집" : l.from.virtual ? "숙소" : l.from.no;
         const text = route
           ? `${formatDistance(route.distance)} · ${formatDuration(route.duration)}`
           : `직선 ${formatDistance(l.straight)}`;
@@ -558,10 +566,20 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
                       <i className="bi bi-house-door me-1"></i>전날 숙소에서 출발
                     </span>
                   )}
+                  {d.hasHomeStart && (
+                    <span className="text-muted small">
+                      <i className="bi bi-house-heart me-1"></i>집에서 출발
+                    </span>
+                  )}
                   {night && (
                     <span className="text-muted small">
                       <i className={`bi ${night.home ? "bi-house-heart" : "bi-moon-stars"} me-1`}></i>
                       {night.place.title}에서 마무리
+                    </span>
+                  )}
+                  {d.day === 1 && !d.hasHomeStart && (
+                    <span className="text-muted small">
+                      <i className="bi bi-house-heart me-1"></i>집에서 출발하기 선택 가능
                     </span>
                   )}
                   {d.day === trip.day_count && !d.hasHome && (
@@ -634,7 +652,9 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
                         <div className="text-muted mt-1">
                           {d.hasStart
                             ? `전날 숙소(${d.stops[0].place.title})에서 출발하는 것을 기준으로 합니다.`
-                            : "첫 장소는 그대로 두고 나머지 순서만 바꿉니다."}
+                            : d.hasHomeStart
+                              ? "집에서 출발하는 것을 기준으로 합니다."
+                              : "첫 장소는 그대로 두고 나머지 순서만 바꿉니다."}
                           {s.alt.lodging && ` 숙소(${s.alt.lodging.place.title})에서 마무리하는 것을 기준으로 합니다.`}
                           {d.hasHome && " 집으로 돌아가는 것을 기준으로 합니다."}{" "}
                           미리보기만으로는 저장되지 않습니다. 저장하려면 아래 "추천 순서를 이 일정에 저장"을 누르세요.
@@ -685,42 +705,65 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
                         )}
                       </div>
                     )}
-                    {d.day === trip.day_count && placeCount(d) > 0 && (
+                    {(d.day === 1 || d.day === trip.day_count) && placeCount(d) > 0 && (
                       <div className={`small ${s || why ? "mt-2 pt-2 border-top" : ""}`}>
-                        <div className="d-flex flex-wrap align-items-center gap-2">
-                          <label className="d-flex align-items-center gap-2 mb-0">
-                            <input
-                              type="checkbox"
-                              className="form-check-input mt-0"
-                              checked={goHome}
-                              onChange={toggleHome}
-                              aria-label="마지막 날 집으로 돌아가기"
-                            />
-                            <i className="bi bi-house-heart"></i>
-                            집으로 돌아가기
-                          </label>
-                          {goHome && home && !editingHome && (
-                            <>
-                              <span className="text-muted">{home.address}</span>
-                              <button
-                                type="button"
-                                className="btn btn-link btn-sm p-0"
-                                onClick={() => {
-                                  setEditingHome(true);
-                                  setHomeInput(home.address);
-                                }}
-                              >
-                                바꾸기
-                              </button>
-                            </>
-                          )}
-                          {goHome && home && (
-                            <span className="text-muted">
-                              마지막 장소에서 집까지 가는 것을 기준으로 지금 순서와 추천을 계산합니다.
-                            </span>
-                          )}
-                        </div>
-                        {goHome && (!home || editingHome) && (
+                        {d.day === 1 && (
+                          <div className="d-flex flex-wrap align-items-center gap-2">
+                            <label className="d-flex align-items-center gap-2 mb-0">
+                              <input
+                                type="checkbox"
+                                className="form-check-input mt-0"
+                                checked={goOut}
+                                onChange={toggleOut}
+                                aria-label="첫날 집에서 출발하기"
+                              />
+                              <i className="bi bi-house-heart"></i>
+                              집에서 출발하기
+                            </label>
+                            {goOut && home && (
+                              <span className="text-muted">
+                                집에서 첫 장소까지 가는 것을 기준으로 지금 순서와 추천을 계산합니다.
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {d.day === trip.day_count && (
+                          <div className={`d-flex flex-wrap align-items-center gap-2 ${d.day === 1 ? "mt-1" : ""}`}>
+                            <label className="d-flex align-items-center gap-2 mb-0">
+                              <input
+                                type="checkbox"
+                                className="form-check-input mt-0"
+                                checked={goHome}
+                                onChange={toggleHome}
+                                aria-label="마지막 날 집으로 돌아가기"
+                              />
+                              <i className="bi bi-house-heart"></i>
+                              집으로 돌아가기
+                            </label>
+                            {goHome && home && (
+                              <span className="text-muted">
+                                마지막 장소에서 집까지 가는 것을 기준으로 지금 순서와 추천을 계산합니다.
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {(goOut || goHome) && home && !editingHome && (
+                          <div className="mt-1">
+                            <i className="bi bi-geo-alt me-1"></i>
+                            <span className="text-muted">집: {home.address}</span>{" "}
+                            <button
+                              type="button"
+                              className="btn btn-link btn-sm p-0"
+                              onClick={() => {
+                                setEditingHome(true);
+                                setHomeInput(home.address);
+                              }}
+                            >
+                              바꾸기
+                            </button>
+                          </div>
+                        )}
+                        {(goOut || goHome) && (!home || editingHome) && (
                           <form className="d-flex gap-2 mt-2" onSubmit={findHome}>
                             <input
                               type="text"
@@ -798,7 +841,7 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
               const on = !hidden.has(d.day);
               const startOff = d.stops[0]?.virtual ? 1 : 0; // 숙소 출발점이 있으면 장소 칸은 한 칸 밀린다
               const real = d.stops.slice(startOff).filter((s) => !s.home); // 끌 수 있는 장소들 (보이는 순서). 집은 뺀다
-              const homeEnd = d.stops.find((s) => s.home);
+              const homeEnd = d.stops.find(isEndHome);
               const canDrag = !!onMove && !preview.has(d.day); // 추천 순서를 미리 보는 중에는 옮기지 않는다
               const legText = (i) => {
                 const r = routes[legKey(d.legs[i])];
@@ -834,7 +877,13 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
                   {startOff === 1 && (
                     <div className="px-3 py-2 border-bottom small">
                       <i className="bi bi-house-door me-1" style={{ color: dayColor(d.day) }}></i>
-                      전날 숙소에서 출발: <Link to={`/places/${d.stops[0].place.contentid}`}>{d.stops[0].place.title}</Link>
+                      {d.stops[0].home ? (
+                        <>집에서 출발: {home?.address}</>
+                      ) : (
+                        <>
+                          전날 숙소에서 출발: <Link to={`/places/${d.stops[0].place.contentid}`}>{d.stops[0].place.title}</Link>
+                        </>
+                      )}
                       {d.legs.length > 0 && <div className="text-muted">첫 장소까지 {legText(0)}</div>}
                     </div>
                   )}
@@ -966,7 +1015,7 @@ export default function TripMap({ trip, onMove, onSaveOrder }) {
             <div className="card-body p-2">
               <span className="badge me-2" style={{ background: selected.home ? HOME_COLOR : dayColor(selected.day) }}>
                 {selected.home
-                  ? `${selected.day}일차 도착`
+                  ? `${selected.day}일차 ${selected.virtual ? "출발" : "도착"}`
                   : selected.virtual
                     ? `${selected.day}일차 출발 (전날 숙소)`
                     : `${selected.day}일차 ${selected.no}번`}
