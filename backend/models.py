@@ -23,6 +23,9 @@ class Place(Base):
     mapy: Mapped[str]
     modifiedtime: Mapped[str]
     overview: Mapped[str]
+    # 지역 구분: 법정동 시도 · 시군구 코드. 목록(areaBasedList2)이 주는 그대로
+    lDongRegnCd: Mapped[str] = mapped_column(server_default="")
+    lDongSignguCd: Mapped[str] = mapped_column(server_default="")
     embedding: Mapped[list[float] | None] = mapped_column(VECTOR(1024))
 
 
