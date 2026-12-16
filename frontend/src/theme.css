@@ -106,9 +106,10 @@ h1 > .bi:first-child {
   align-items: center;
   gap: 0.6rem;
   color: var(--ink);
-  font-size: 1.15rem;
-  font-weight: 800;
-  letter-spacing: -0.045em;
+  font-family: "Fredoka", "Pretendard Variable", Pretendard, system-ui, sans-serif;
+  font-size: 1.45rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   text-decoration: none;
   white-space: nowrap;
 }

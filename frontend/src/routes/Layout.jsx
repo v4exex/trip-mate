@@ -44,9 +44,10 @@ function Menu() {
     <header className="topbar">
       <div className="container">
         <div className="topbar-inner">
-          <Link className="brand" to="/">
+          {/* 스크롤이 아래여도 홈으로 가면 맨 위부터 보이게 한다 (이미 홈이면 이동이 없으므로 직접 올린다) */}
+          <Link className="brand" to="/" onClick={() => window.scrollTo({ top: 0 })}>
             <Logo className="brand-mark" />
-            트립메이트
+            TripMate
           </Link>
           <nav className="dock" aria-label="메뉴">
             <ul className="dock-list">
