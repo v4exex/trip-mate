@@ -8,7 +8,7 @@ from sqlalchemy import select
 from models import Place, Trip, TripPlace
 from routers.chat import sse
 from routers import trips
-from tools import CHANGING_TOOLS, EDIT_TOOLS, TripContext, search_places_tool
+from ai.tools import CHANGING_TOOLS, EDIT_TOOLS, TripContext, search_places_tool
 from config import settings
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ProviderStrategy, StructuredOutputValidationError

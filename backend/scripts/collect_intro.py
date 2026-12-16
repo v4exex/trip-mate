@@ -13,7 +13,7 @@ from models import Document
 
 
 BASE = 'https://apis.data.go.kr/B551011/KorService2'
-PLACES_JSON = Path(__file__).parent.parent / "data" / "places.json"
+PLACES_JSON = Path(__file__).parent.parent.parent / "data" / "places.json"
 RESTAURANT = "39"  # contenttypeid 39 = 음식점
 
 

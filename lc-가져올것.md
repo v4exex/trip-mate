@@ -90,12 +90,12 @@
 
 - AI 기능에 새 패키지 필요 없음 (`anthropic`, `voyageai`로 충분)
 - `pyproject.toml`의 `langchain-postgres`, `langchain-voyageai`는 쓰이지 않을 가능성이 큼 → 나중에 정리 여부 결정
-- TourAPI 호출은 `collect_intro.py`가 이미 쓰는 `httpx`로 한다. `pyproject.toml`에 직접 적혀 있지 않으므로(`fastapi[standard]`가 끌고 옴) 명시할지 확인
+- TourAPI 호출은 `scripts/collect_intro.py`가 이미 쓰는 `httpx`로 한다. `pyproject.toml`에 직접 적혀 있지 않으므로(`fastapi[standard]`가 끌고 옴) 명시할지 확인
 
 ## 진행 상황 · 남은 정리 (LangChain 전환)
 
 - 일정 고치기 모드(`/api/plan`에 `trip_id`)는 LangChain(`create_agent` + `@tool`)으로 옮겼다
-- **`search_places`를 의미 검색(`PGVectorStore`)으로 바꿨다** (위 "가져올 것" 3번 끝). `backend/store.py`(새 파일, `-lc`의 `ai/store.py`와 같은 방식 + 좌표 · 종류 메타데이터). 새 플랜(SDK)도 같은 `search_places(keyword)`를 쓴다. 기존 SQL `cosine_distance`와 결과 순서가 같음을 확인했다
+- **`search_places`를 의미 검색(`PGVectorStore`)으로 바꿨다** (위 "가져올 것" 3번 끝). `backend/ai/store.py`(새 파일, `-lc`의 `ai/store.py`와 같은 방식 + 좌표 · 종류 메타데이터). 새 플랜(SDK)도 같은 `search_places(keyword)`를 쓴다. 기존 SQL `cosine_distance`와 결과 순서가 같음을 확인했다
 - **결정: `PGVectorStore`를 유지한다** (코드는 줄지 않았지만 `-lc`와 같은 방식으로 맞추고, 이후 필터 · 혼합 검색 · `search_documents`에 이어 쓴다)
 - **Voyage 무료 한도: 분당 3회(RPM).** 검색 한 번이 임베딩 1회라서 AI가 연달아 검색하면 한도에 걸릴 수 있다. 결제 수단을 등록하면 풀린다(Voyage 대시보드). 한도에 걸리면 지금은 오류가 그대로 올라온다 → 처리(재시도 · 한국어 오류 글)를 정해야 한다
 - `-lc`의 `place.metadata['overview']`는 쓰지 않고 소개글은 `page_content`로 읽는다 (`-lc`의 버그 회피)
@@ -115,15 +115,15 @@
 - 지역이 늘면 호출 수가 지역 수만큼 늘어나므로 아래 "호출이 많은 문제" 방식이 필요해진다
 
 ### 현재
-- `seed.py`: `places.json` + `place_vectors.json` → `places`
-- `collect_intro.py`: 이미 TourAPI(`detailIntro2`)를 부르지만 장소 목록은 `places.json`에서 읽는다
+- `scripts/seed.py`: `places.json` + `place_vectors.json` → `places`
+- `scripts/collect_intro.py`: 이미 TourAPI(`detailIntro2`)를 부르지만 장소 목록은 `places.json`에서 읽는다
 
 ### 호출이 많은 문제를 이렇게 푼다
 1. **요청 때마다 부르지 않는다.** 동기화 스크립트(예: `sync_places.py`)를 내가 직접 돌리고, 결과는 DB에 둔다. 서비스는 DB만 읽는다 (속도 · 호출 한도 · 벡터 검색 때문)
 2. **목록은 페이지로 한 번에 많이.** `areaBasedList2`에 `numOfRows`를 크게 주고 `contenttypeid`별로 돈다. 638곳이면 수 번~십수 번 호출. 지역/시군구 코드는 구현 때 문서로 확인
 3. **상세(`overview`)는 처음 한 번만 전부, 그다음부턴 바뀐 것만.** `detailCommon2`는 장소당 1번이라 처음엔 638번. 이후엔 목록의 `modifiedtime`이 DB와 다른 장소 · 새 장소만 상세를 부른다 → 평소엔 목록 몇 번 + 바뀐 몇 건
 4. **중간에 멈춰도 이어진다.** 장소마다 upsert하고 커밋한다. 이미 `overview`가 있고 `modifiedtime`이 같으면 건너뛴다
-5. **실패는 모아서 재시도.** `collect_intro.py`처럼 재시도 3번 + `time.sleep(0.1)` + 실패한 `contentid` 목록 출력. 다시 돌리면 실패한 것만 채워진다
+5. **실패는 모아서 재시도.** `scripts/collect_intro.py`처럼 재시도 3번 + `time.sleep(0.1)` + 실패한 `contentid` 목록 출력. 다시 돌리면 실패한 것만 채워진다
 6. **임베딩은 필요한 것만, 묶어서.** 새로 생기거나 `overview`가 바뀐 장소만 Voyage에 리스트로 한 번에 보낸다(여러 개씩 묶음)
 7. **음식점 `documents`도 같은 방식.** `places`(DB)를 읽고 `modifiedtime`이 바뀐 곳만 `detailIntro2`를 다시 부른다
 8. **호출 한도 확인.** 공공데이터포털 키에 일일 한도가 있을 수 있으니, 처음 전체 수집(약 700번+)이 한도 안인지 먼저 확인한다
@@ -131,7 +131,7 @@
 ### 지킬 것
 - 컬럼 이름 · 값은 TourAPI가 준 그대로 (없는 컬럼 만들지 않음)
 - `places.json`은 고치지 않는다. 처음엔 동기화 결과의 개수 · `contentid`를 `places.json`과 비교하는 용도로 쓴다
-- 테스트가 실제 DB(638곳)에 기대므로, 결과가 638곳과 다르면 테스트가 깨질 수 있다 → 비교 후에 `seed.py`를 남길지 결정
+- 테스트가 실제 DB(638곳)에 기대므로, 결과가 638곳과 다르면 테스트가 깨질 수 있다 → 비교 후에 `scripts/seed.py`를 남길지 결정
 
 ## 제안 순서
 

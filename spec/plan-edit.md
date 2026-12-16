@@ -6,7 +6,7 @@
 
 - AI 플랜(`/plan`)에서 **이미 저장된 일정**을 골라 말로 고친다. 예: "둘째 날 점심만 다른 곳으로 바꿔 줘", "첫날에 불국사 추가해 줘"
 - AI가 일정을 다시 쓰지 않고 **도구**를 불러 요청한 곳만 DB에서 바꾼다. 도구 한 번은 항목 하나만 바꾸므로 요청하지 않은 곳은 바뀌지 않는다
-- 일정에서 고치는 일(바꾸기 · 추가 · 빼기 · 옮기기)과 일정 조회 도구는 나중에 일정 안 채팅에서도 그대로 쓴다 (`tools.py`에 한 번만 만든다)
+- 일정에서 고치는 일(바꾸기 · 추가 · 빼기 · 옮기기)과 일정 조회 도구는 나중에 일정 안 채팅에서도 그대로 쓴다 (`ai/tools.py`에 한 번만 만든다)
 - 일정이 없을 때 새로 만드는 흐름(`PlanOut`, `spec/plan-memory.md`)도 같은 LangChain 에이전트로 만든다(`response_format=ProviderStrategy(PlanOut)`, 도구는 `search_places`만). `trip_id`를 보낼 때만 이 고치기 모드가 된다
 - 고치기는 **바로 DB에 반영된다** (저장 전 미리보기가 없다). 대신 무엇을 바꿨는지 화면에 보이고, 잘못 바뀌었으면 다시 말해 되돌린다
 
@@ -40,12 +40,12 @@
 
 ## 도구
 
-모두 `backend/tools.py`에 LangChain `@tool`로 둔다. 함수의 타입힌트와 독스트링이 곧 도구 설명이다. 도구는 일정 하나(`trip_id`)에만 일한다. `trip_id`는 서버가 `ToolRuntime`의 `context`(`TripContext`)로 주고, AI가 보는 인자에는 없다.
+모두 `backend/ai/tools.py`에 LangChain `@tool`로 둔다. 함수의 타입힌트와 독스트링이 곧 도구 설명이다. 도구는 일정 하나(`trip_id`)에만 일한다. `trip_id`는 서버가 `ToolRuntime`의 `context`(`TripContext`)로 주고, AI가 보는 인자에는 없다.
 
 | 도구 | AI가 주는 값 | 하는 일 |
 |---|---|---|
 | `get_trip` | 없음 | 현재 일정을 본다: `title` · `day_count` · `items`(`trip_place_id` · `day` · `contentid` · `title`). `items`는 일차 → 그 일차 안 순서대로이고 순서 번호 필드는 없다 |
-| `search_places` | `keyword` | 뜻이 가까운 장소 5곳을 의미(벡터) 검색(`PGVectorStore`, `store.py`)으로 찾아 `contentid` · 이름 · 주소 · 종류 · 소개를 준다 |
+| `search_places` | `keyword` | 뜻이 가까운 장소 5곳을 의미(벡터) 검색(`PGVectorStore`, `ai/store.py`)으로 찾아 `contentid` · 이름 · 주소 · 종류 · 소개를 준다 |
 | `change_place` | `trip_place_id`, `new_contentid` | 그 항목의 장소를 다른 장소로 바꾼다. **일차와 순서는 그대로**. 결과: "A → B로 바꿨습니다" |
 | `add_place` | `contentid`, `day` | 그 일차의 맨 끝에 담는다 (`POST /places`와 같은 규칙). 결과: "N일차에 A을(를) 담았습니다" |
 | `remove_place` | `trip_place_id` | 그 항목을 뺀다 (`DELETE /places/{trip_place_id}`와 같은 규칙). 결과: "N일차에서 A을(를) 뺐습니다" |
@@ -87,7 +87,7 @@
 
 ## 파일
 
-- 서버: `tools.py`(도구) · `store.py`(`search_places`의 벡터 검색) · `schemas.py`(`PlanIn.trip_id`) · `routers/plan.py`(`run_agent` 공통 실행, `edit_events`, `new_plan_events`, 분기)
+- 서버: `ai/tools.py`(도구) · `ai/store.py`(`search_places`의 벡터 검색) · `schemas.py`(`PlanIn.trip_id`) · `routers/plan.py`(`run_agent` 공통 실행, `edit_events`, `new_plan_events`, 분기)
 - 프론트: `src/api.js`(`planStream`에 `tripId` · `onChange`) · `src/routes/Plan.jsx` · `src/routes/TripDetail.jsx`(버튼)
 - 테스트: `tests/test_plan_tools.py`
 
@@ -129,4 +129,4 @@
 
 ## 아직 하지 않은 것
 
-- 일정 안 채팅에서 같은 도구 쓰기 (`tools.py`를 그대로 쓴다)
+- 일정 안 채팅에서 같은 도구 쓰기 (`ai/tools.py`를 그대로 쓴다)

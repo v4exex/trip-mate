@@ -5,7 +5,7 @@
 ## 스택 · 폴더 — insta와 같은 모양
 
 - 서버 `backend/` — FastAPI · SQLAlchemy · Alembic · PostgreSQL(`psycopg`) · pytest. 패키지는 `uv`
-  - 파일은 `backend/` 바로 아래에 둔다: `main.py` · `config.py` · `database.py` · `models.py` · `schemas.py` · `deps.py` · `routers/` · `seed.py` · `tests/`. `app/` 같은 폴더를 만들지 않는다
+  - 파일은 `backend/` 바로 아래에 둔다: `main.py` · `config.py` · `database.py` · `models.py` · `schemas.py` · `deps.py` · `routers/` · `tests/`. LLM 코드는 `ai/`(`tools.py` · `store.py`), 한 번 돌리는 스크립트는 `scripts/`(`seed.py` · `collect_intro.py`)에 둔다. `app/` 같은 폴더를 만들지 않는다
   - 설정은 `config.py`의 `Settings`(pydantic-settings)가 `backend/.env`에서 읽는다. `DB_URL`은 내가 만들어 둔다
   - 실행은 `uv run fastapi dev`(그래서 `fastapi[standard]`)
   - 서버 주소는 모두 `/api/`로 시작한다
@@ -27,7 +27,7 @@
 - 주소, 응답형태, 프론트 경로는 '/spec'의 파일을 따른다. 기능개발을 시작할때마다 파일이 하나씩 추가됨.
 - 서버를 고치면 `backend/`에서 `uv run pytest -q` — 모두 통과해야 끝이다
 - 테스트 하나만: `uv run pytest -q tests/test_seed.py`
-- 테스트는 실제 DB(시드한 638곳)에 기댄다 — insta와 같다. 테스트가 새로 만든 데이터는 그 테스트가 끝날 때 지운다. `uv run python seed.py`는 내가 돌린다
+- 테스트는 실제 DB(시드한 638곳)에 기댄다 — insta와 같다. 테스트가 새로 만든 데이터는 그 테스트가 끝날 때 지운다. `uv run python -m scripts.seed`는 내가 돌린다 (`backend/`에서 실행)
 - 프론트에는 테스트가 없다. 프론트를 바꾸면 브라우저에서 무엇을 보면 되는지 알려 준다
 
 ## 하지 말 것

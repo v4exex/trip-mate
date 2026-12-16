@@ -16,7 +16,7 @@ from database import SessionLocal
 from models import Place, TripPlace
 from routers import trips
 from schemas import TripMoveIn, TripPlaceIn
-from store import place_store
+from ai.store import place_store
 
 
 @dataclass

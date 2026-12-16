@@ -6,8 +6,8 @@ from sqlalchemy import delete
 from database import SessionLocal
 from models import Place
 
-PLACES_JSON = Path(__file__).parent.parent / "data" / "places.json"
-VECTORS_JSON = Path(__file__).parent.parent / "data" / "place_vectors.json"
+PLACES_JSON = Path(__file__).parent.parent.parent / "data" / "places.json"
+VECTORS_JSON = Path(__file__).parent.parent.parent / "data" / "place_vectors.json"
 
 
 def seed():

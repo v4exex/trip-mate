@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from database import SessionLocal
 from main import app
-from tools import (
+from ai.tools import (
     EDIT_TOOLS, TripContext,
     add_place, change_place, get_trip, move_place, remove_place,
 )
