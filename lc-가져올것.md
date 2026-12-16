@@ -104,6 +104,21 @@
 - `spec/plan-edit.md`도 지금 구조에 맞게 고쳤다
 - 대화 기억(체크포인터, `langgraph-checkpoint-postgres`)은 일정 채팅을 만들 때 설치를 따로 묻는다
 
+## 추후 할 것 — 이용정보 검색 (`search_documents`)
+
+**지금은 하지 않는다.** 데이터(`detailIntro2` 상세)가 쌓인 뒤에 한다. 지금 AI채팅(상단 질문 갈래 · 일정 안 채팅)은 도구가 `search_places`(장소 소개 `overview`)뿐이라 쉬는 날 · 영업시간 · 주차 같은 이용정보에는 답하지 못한다. `document` 표(`id · source · title · text`)는 `routers/ask.py`(장소 상세의 질문 상자)만 읽는다.
+
+`-lc`는 이미 한다: `search_documents`(`documents` 벡터 검색 20개 → `VoyageAIRerank` `rerank-2.5-lite`로 5개 → `search_result` + `citations`) · `search_documents_by_name`(제목에 이름이 든 글) · 시스템 프롬프트에 "이용정보는 `search_documents`로 찾는다", 답 끝에 `sources` 이벤트. 글은 `scripts/load_documents.py`가 `data/clean/intro.json` + `data/document_vectors.json`에서 넣는다.
+
+할 일:
+1. `document`에 `embedding` 컬럼 추가 (Alembic). `places.embedding`은 그대로 둔다 — `places`는 "장소 찾기", `document`는 "답변 근거 찾기"다
+2. `document` 글의 벡터 만들기 (`scripts/embed_places.py`와 같은 방식, 글 전체 `text`를 벡터로)
+3. `ai/store.py`에 `document`용 `PGVectorStore` + `VoyageAIRerank`, `ai/tools.py`에 `search_documents`(필요하면 `search_documents_by_name`)
+4. 두 에이전트(`answer_events`의 질문 갈래 · `build_edit_agent`)의 도구 목록과 프롬프트에 추가. 출처(citations · `sources`)를 보일지 정한다
+5. 데이터: 경주 상세는 음식점 214곳뿐이고 관광지 등은 없다 → `collect_intro gyeongju`(638회)와 경기도 상세(`collect_intro gyeonggi`)를 이어받아 채운다. `detailIntro2`는 하루 한도가 있어 며칠에 나눈다
+6. 검색 품질 확인: `-lc`의 `eval/`(질문 + 정답 글 id → 몇 위에 나오는지)를 참고
+7. `ask.py`는 글이 없으면 소개글로 답하게 이미 고쳤다. 검색 도구가 생기면 장소 상세 질문 상자와 겹치는지 다시 본다
+
 ## 추후 할 것 — TourAPI 동기화 (places.json → API)
 
 **지금은 하지 않는다.** `places.json`(638곳 스냅숏)을 그대로 쓰고 AI 기능을 먼저 한다. 나중에 경주 말고 다른 지역으로 확대할 때 한다(최신 정보 반영이 목적이 아니라 지역 확대가 목적).

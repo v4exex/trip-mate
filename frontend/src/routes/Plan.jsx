@@ -98,7 +98,12 @@ function PlanPage({ tripRaw }) {
                 setReply(data.reply)
             } else {
                 // 일정 요청이면 plan(카드), 질문이면 reply(글)가 온다
-                const data = await planStream(history, addKeyword)
+                // 질문 답은 글자 단위로 와서 reply 칸에 쌓인다. 끝나면 reply(최종 답)로 바꾼다
+                const data = await planStream(
+                    history, addKeyword, null, () => {},
+                    (text) => setReply(prev => prev + text),
+                    () => setReply(''),
+                )
                 if (data.plan) {
                     setMessages([...history, { role: 'assistant', content: JSON.stringify(data.plan) }])
                     setPlan(data.plan)

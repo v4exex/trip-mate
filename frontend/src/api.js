@@ -59,7 +59,8 @@ export async function chatStream(messages, onText) {
 
 // tripId가 있으면 그 일정을 도구로 고친다 (onChanged: 바뀐 내용 한 줄마다 부른다)
 // → { plan, reply } 새 플랜이면 plan, 고치기면 reply
-export async function planStream(messages, onKeyword, tripId = null, onChanged = () => {}) {
+// onText(글 조각) · onReset(): 질문 답이 글자 단위로 오고, 도구를 부르기 전 군말은 지우라고 reset이 온다
+export async function planStream(messages, onKeyword, tripId = null, onChanged = () => {}, onText = () => {}, onReset = () => {}) {
   const body = { messages: messages }
   if (tripId !== null) {
     body.trip_id = tripId
@@ -114,6 +115,14 @@ export async function planStream(messages, onKeyword, tripId = null, onChanged =
 
         if (data.changed) {
           onChanged(data.changed)
+        }
+
+        if (data.text) {
+          onText(data.text)
+        }
+
+        if (data.reset) {
+          onReset()
         }
 
         if (data.reply) {

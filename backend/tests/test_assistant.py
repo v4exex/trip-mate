@@ -87,3 +87,71 @@ def test_분류에는_최근_대화가_가고_만든_일정_JSON은_줄인다(mo
     assert '(일정을 만들어 줌)' in seen['prompt']
     assert '"days"' not in seen['prompt']
     assert '사용자: 둘째 날만 바꿔 줘' in seen['prompt']
+
+
+# ---- 질문 답을 글자 단위로 보낸다 (stream_text) ----
+
+def token(text='', tool_call_chunks=()):
+    return SimpleNamespace(text=text, tool_call_chunks=list(tool_call_chunks))
+
+
+def ai(text='', tool_calls=()):
+    return SimpleNamespace(
+        type='ai', text=text, tool_calls=list(tool_calls),
+        usage_metadata={'input_tokens': 10, 'output_tokens': 5},
+    )
+
+
+class FakeAgent:
+    """찾아보겠다는 군말 → 도구 호출 → 최종 답 순서로 조각을 흘린다."""
+
+    def __init__(self):
+        self.modes = None
+
+    def stream(self, inputs, context=None, config=None, stream_mode=None):
+        self.modes = stream_mode
+        model = {'langgraph_node': 'model'}
+        yield 'messages', (token('찾아볼게요'), model)
+        yield 'messages', (token('', [{'name': 'search_places'}]), model)  # 도구를 부르려는 차례
+        yield 'updates', {'model': {'messages': [ai('', [{'name': 'search_places', 'args': {'keyword': '불국사'}}])]}}
+        yield 'messages', (token('쓸모없는 글'), {'langgraph_node': 'tools'})  # 모델이 아닌 노드의 글은 무시
+        yield 'messages', (token('불국사는 '), model)
+        yield 'messages', (token('9시에 엽니다.'), model)
+        yield 'updates', {'model': {'messages': [ai('불국사는 9시에 엽니다.')]}}
+
+
+def test_글_조각과_reset과_최종_답을_차례로_보낸다():
+    agent = FakeAgent()
+    got = [(k, v) for k, v in plan_router.run_agent(agent, [user('불국사 몇 시?')], stream_text=True) if k != 'won']
+    assert agent.modes == ['updates', 'messages']
+    assert got == [
+        ('text', '찾아볼게요'),
+        ('reset', True),   # 군말은 최종 답이 아니라 지운다
+        ('keyword', '불국사'),
+        ('text', '불국사는 '),
+        ('text', '9시에 엽니다.'),
+        ('reply', '불국사는 9시에 엽니다.'),
+    ]
+
+
+def test_stream_text가_아니면_글_조각을_보내지_않는다():
+    class UpdatesOnly:
+        def stream(self, inputs, context=None, config=None, stream_mode=None):
+            assert stream_mode == 'updates'
+            yield {'model': {'messages': [ai('답')]}}
+
+    got = [(k, v) for k, v in plan_router.run_agent(UpdatesOnly(), [user('안녕')]) if k != 'won']
+    assert got == [('reply', '답')]
+
+
+def test_질문_답은_text_이벤트로_흘러나온다(monkeypatch):
+    monkeypatch.setattr(plan_router, 'create_agent', lambda **kwargs: FakeAgent())
+    lines = events(''.join(plan_router.answer_events([user('불국사 몇 시?')])))
+    assert lines == [
+        'data: {"text": "찾아볼게요"}',
+        'data: {"reset": true}',
+        'data: {"keyword": "불국사"}',
+        'data: {"text": "불국사는 "}',
+        'data: {"text": "9시에 엽니다."}',
+        'data: {"reply": "불국사는 9시에 엽니다."}',
+    ]

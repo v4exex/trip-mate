@@ -52,19 +52,37 @@ def to_messages(body):
     return [{ 'role': m.role, 'content': m.content } for m in body.messages]
 
 
-def run_agent(agent, messages, context=None, thread_id=None):
+def run_agent(agent, messages, context=None, thread_id=None, stream_text=False):
     """에이전트를 돌리며 (종류, 값)을 내보낸다. 종류: keyword · changed · reply · plan · won
-    thread_id를 주면 에이전트의 checkpointer가 그 대화를 기억한다 (그때 messages는 새 말만 보낸다)"""
+    thread_id를 주면 에이전트의 checkpointer가 그 대화를 기억한다 (그때 messages는 새 말만 보낸다)
+    stream_text면 모델이 쓰는 글을 조각(text)으로도 내보낸다. 도구를 부르려는 차례에 이미 보낸 글이 있으면
+    reset을 내보낸다 (그 글은 최종 답이 아니라 도구 부르기 전 군말이라 화면에서 지운다)"""
     config = { 'recursion_limit': STEP_LIMIT }
     if thread_id is not None:
         config['configurable'] = { 'thread_id': thread_id }
-    # updates: 모델 호출 · 도구 실행이 끝날 때마다 새 메시지를 준다
-    for chunk in agent.stream(
+    # updates: 모델 호출 · 도구 실행이 끝날 때마다 새 메시지를 준다. messages: 모델이 쓰는 글 조각
+    modes = ['updates', 'messages'] if stream_text else 'updates'
+    sent_text = False  # 마지막 reset 뒤에 글 조각을 보냈는지
+    for item in agent.stream(
         { 'messages': messages },
         context=context,
         config=config,
-        stream_mode='updates',
+        stream_mode=modes,
     ):
+        if stream_text:
+            mode, chunk = item
+            if mode == 'messages':
+                token, meta = chunk
+                if meta.get('langgraph_node') == 'model':
+                    if token.text:
+                        sent_text = True
+                        yield 'text', token.text
+                    if token.tool_call_chunks and sent_text:
+                        sent_text = False
+                        yield 'reset', True
+                continue
+        else:
+            chunk = item
         for update in chunk.values():
             update = update or {}
             for message in update.get('messages', []):
@@ -221,13 +239,17 @@ def answer_events(messages):
     reply = ''
 
     try:
-        for kind, value in run_agent(agent, messages):
+        for kind, value in run_agent(agent, messages, stream_text=True):
             if kind == 'won':
                 total_won += value
             elif kind == 'reply':
                 reply = value
             elif kind == 'keyword':
                 yield sse({ 'keyword': value })
+            elif kind == 'text':
+                yield sse({ 'text': value })
+            elif kind == 'reset':
+                yield sse({ 'reset': True })
     except GraphRecursionError:
         reply = '장소를 너무 많이 찾다가 멈췄습니다. 질문을 줄여 다시 해 주세요.'
     except anthropic.APIError as e:
